@@ -64,7 +64,7 @@ const row = (a) => `<li><button type="button" class="row" data-open="${esc(a.id)
 let shown = 30;
 function home() {
   const mine = items.filter((a) => turn(a) === me.role), rest = items.filter((a) => turn(a) !== me.role && (filter === 'all' || a.state === filter)), make = kindsFor(me);
-  const lead = { writer: `書いた記事は、${call('checker')}が確認して英語にし、${call('approver')}が承認すると公開されます。`, checker: `日本語を確認し、英語を書いて、${call('approver')}へ渡します。`, approver: '承認すると公開されます。直してほしいときは、理由を書いて戻せます。' }[me.role];
+  const lead = { writer: `書いた記事は、${call('checker')}が確認して英語にし、${call('approver')}が承認すると公開されます。`, checker: `日本語を確認し、英語を書いて、${call('approver')}へ渡します。`, approver: `承認すると公開されます。自分で書いた記事も、${call('checker')}が確認して英語にしてから、承認に戻ってきます。` }[me.role];
   main.innerHTML = `${info ? `<div class="news"><span>${esc(info)}</span></div>` : ''}${unlinked ? '<div class="news"><span>承認した記事をサイトへ送る準備が、まだ終わっていません。</span><a class="btn main" href="/setup/github">GitHubとつなぐ</a></div>' : ''}
 <div class="head"><h1>${mine.length ? `あなたの番の記事：${mine.length}件` : 'あなたの番の記事はありません'}</h1>${make.length ? '<button type="button" class="btn main" id="new">新しい記事を書く</button>' : ''}<p>${esc(lead)}</p></div>
 ${mine.length ? `<ul class="list">${mine.map(row).join('')}</ul>` : ''}
@@ -94,7 +94,7 @@ ${a.back ? `<div class="alert"><b>${esc(a.back.by)}から：</b><p>${esc(a.back.
 <div class="foot edit"><span class="state" id="state" role="status">入力は自動で保存されます</span>
 ${can(me, a, 'discard') ? `<button type="button" class="link" data-do="discard">${a.meta.file ? '直すのをやめる' : 'この下書きを消す'}</button>` : ''}
 <button type="button" class="btn" id="see">見た目を確かめる</button>
-${can(me, a, 'back') ? '<button type="button" class="btn bad" data-do="back">窓口へ戻す</button>' : ''}
+${can(me, a, 'back') ? `<button type="button" class="btn bad" data-do="back">${esc(call(a.owner))}へ戻す</button>` : ''}
 ${can(me, a, 'submit') ? `<button type="button" class="btn main" data-do="submit">${esc(call('checker'))}に確認をお願いする</button>` : ''}${can(me, a, 'ask') ? `<button type="button" class="btn main" data-do="ask">${esc(call('approver'))}に承認をお願いする</button>` : ''}</div>`;
 }
 const keep = (f) => { const y = scrollY; f(); scrollTo(0, y); };
@@ -176,7 +176,7 @@ let busy = false;
 async function step(name, d) {
   if (busy) return; const x = cur, a = x.article, to = { submit: 'checker', ask: 'approver' }[name]; let note = '';
   const lack = name === 'submit' ? missing(a, 'ja') : name === 'ask' ? blockers(a) : []; if (lack.length) return need(lack, name);
-  const Q = { publish: ['公開しますか？', '<p>日本語と英語の両方が、サイトに出ます。あとから直すことも、公開をやめることもできます。</p>', '公開する'], remove: ['公開をやめますか？', '<p>日本語と英語の両方が、サイトから消えます。内容はここに残り、もう一度公開できます。</p>', '公開をやめる', 1], discard: a.meta.file ? ['直すのをやめますか？', '<p>直した内容は消え、直す前の内容に戻ります。</p>', '直すのをやめる', 1] : ['この下書きを消しますか？', '<p>消すと、元に戻せません。</p>', '下書きを消す', 1], restore: ['この内容に戻しますか？', `<p>「${esc(d.t)}」が、すぐにサイトに出ます。いまの内容も残ります。</p>`, 'この内容に戻す'], back: [me.role === 'approver' ? '差し戻す理由' : '窓口へ戻す理由', `<label for="why">どこを直してほしいかを書いてください。</label><textarea id="why" class="s" maxlength="${MAX.note}"></textarea>`, '戻す', 1] }[name];
+  const Q = { publish: ['公開しますか？', '<p>日本語と英語の両方が、サイトに出ます。あとから直すことも、公開をやめることもできます。</p>', '公開する'], remove: ['公開をやめますか？', '<p>日本語と英語の両方が、サイトから消えます。内容はここに残り、もう一度公開できます。</p>', '公開をやめる', 1], discard: a.meta.file ? ['直すのをやめますか？', '<p>直した内容は消え、直す前の内容に戻ります。</p>', '直すのをやめる', 1] : ['この下書きを消しますか？', '<p>消すと、元に戻せません。</p>', '下書きを消す', 1], restore: ['この内容に戻しますか？', `<p>「${esc(d.t)}」が、すぐにサイトに出ます。いまの内容も残ります。</p>`, 'この内容に戻す'], back: [me.role === 'approver' ? '差し戻す理由' : `${esc(call(a.owner))}へ戻す理由`, `<label for="why">どこを直してほしいかを書いてください。</label><textarea id="why" class="s" maxlength="${MAX.note}"></textarea>`, '戻す', 1] }[name];
   if (Q) { const r = await ask(...Q); if (!r) return; note = r.note; }
   busy = true; document.querySelectorAll('.foot button').forEach((b) => { b.disabled = true; }); const T = a.ja.title.trim() || '下書き';
   try {
@@ -199,13 +199,18 @@ main.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (e.target.id === 'cf') { const b = $('.btn', e.target); b.disabled = true; try { await api('POST', 'code', { code: $('#code').value }); await boot(); } catch (x) { if (x.again) return login(x.message); $('#ce').textContent = x.message; $('#code').value = ''; $('#code').focus(); } finally { b.disabled = false; } }
   if (e.target.id === 'pf') { const f = new FormData(e.target); try { users((await api('POST', 'users', { email: f.get('email'), name: f.get('name'), role: f.get('role') })).users); toast('登録しました'); } catch (x) { $('#pe').textContent = x.message; } }
+  if (e.target.id === 'pb') { // 先に全部の行を確かめてから、1人ずつ足す
+    const L = $('#pl').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => /^(.*\S)[\s,、]+([^\s,、@]+@[^\s,、@]+)$/.exec(l.normalize('NFKC'))), no = L.findIndex((m) => !m); if (!L.length || no >= 0) { $('#pbe').textContent = L.length ? `${no + 1}人目の行を、名前、空白、アドレスの順にしてください` : '1行に1人ずつ入れてください'; return; }
+    const b = $('.btn', e.target); b.disabled = true; let r, n = 0; try { for (const [, name, email] of L) { r = await api('POST', 'users', { email, name, role: 'writer' }); n++; } users(r.users); toast(`${n}人を登録しました`); } catch (x) { b.disabled = false; $('#pbe').textContent = `${n + 1}人目で止まりました。${x.message}`; }
+  }
 });
 
 /* ---------- 使う人（承認する人だけ） ---------- */
 function users(L) {
   view = 'users'; const n = { writer: '窓口チーム', checker: '確認と英訳', approver: '承認' };
   main.innerHTML = `<button type="button" class="link back" data-home>一覧へ戻る</button><h1>使う人</h1><p class="mt h2">ここにあるアドレスの人だけが、ログインできます。</p><ul class="people">${L.map((u) => `<li><span>${esc(u.name)}<small>${esc(u.email)}・${n[u.role]}${u.active ? '' : '・止めています'}</small></span>${u.role === 'approver' ? '' : `<button type="button" class="link" data-user="${esc(JSON.stringify({ email: u.email, name: u.name, role: u.role, active: !u.active }))}">${u.active ? '使えなくする' : 'また使えるようにする'}</button>`}</li>`).join('')}</ul>
-<form class="addp" id="pf"><h2>人を足す</h2><div class="f"><label for="pn">名前</label><input id="pn" name="name" maxlength="40" autocomplete="off"></div><div class="f"><label for="pm">Googleアカウントのメールアドレス</label><input id="pm" name="email" type="email" maxlength="200" autocomplete="off"></div><div class="f"><label for="pr">役割</label><select id="pr" name="role"><option value="writer">窓口チーム（下書きを書く）</option><option value="checker">確認と英訳</option></select></div><p class="err" id="pe" role="alert"></p><div><button class="btn main">この人を足す</button></div></form>`;
+<form class="addp" id="pb"><h2>窓口チームの人をまとめて足す</h2><div class="f"><label for="pl">名前とGoogleアカウントのアドレス</label><small id="pl-h">1行に1人ずつ、名前、空白、アドレスの順に入れます。本人にメールは届きません。</small><textarea id="pl" class="s" aria-describedby="pl-h"></textarea></div><p class="err" id="pbe" role="alert"></p><div><button class="btn main">この人たちを足す</button></div></form>
+<form class="addp" id="pf"><h2>1人ずつ足す</h2><div class="f"><label for="pn">名前</label><input id="pn" name="name" maxlength="40" autocomplete="off"></div><div class="f"><label for="pm">Googleアカウントのメールアドレス</label><input id="pm" name="email" type="email" maxlength="200" autocomplete="off"></div><div class="f"><label for="pr">役割</label><select id="pr" name="role"><option value="writer">窓口チーム（下書きを書く）</option><option value="checker">確認と英訳</option></select></div><p class="err" id="pe" role="alert"></p><div><button class="btn">この人を足す</button></div></form>`;
 }
 
 /* ---------- 画面の切り替え ---------- */
