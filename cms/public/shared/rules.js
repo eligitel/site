@@ -1,6 +1,7 @@
 // 記事の流れの決まり。画面は表示のために、サーバーは最後の判断のために、同じものを使う
 // 下書き(draft) → 確認待ち(check) → 承認待ち(approve) → 公開中(live)。取り下げ(off)
 // 人は { email, name, role }。役割は writer（窓口チーム）、checker（確認と英訳）、approver（承認）
+// 承認する人も自分で書ける。そのときも、確認と英訳を通ってから承認になる
 export const KINDS = { news: 'お知らせ', post: 'Eligitelの日常', job: '採用' };
 export const STATES = { draft: '下書き', check: '確認待ち', approve: '承認待ち', live: '公開中', off: '取り下げ' };
 export const ROLES = { writer: '下書きを書く', checker: '確認と英訳', approver: '承認して公開' };
@@ -53,22 +54,22 @@ export function blockers(a) { // 承認へ進めない理由
 
 // 窓口チームの下書きは、チームのだれでも続きを書ける（owner は人ではなく役割）
 export function can(u, a, act) {
-  const r = u?.role, mine = a.owner === r, s = a.state;
+  const r = u?.role, mine = a.owner === r, s = a.state, writes = r === 'writer' || r === 'approver';
   switch (act) {
     case 'edit': return (s === 'draft' && (mine || r === 'checker')) || (s === 'check' && r === 'checker');
-    case 'submit': return s === 'draft' && r === 'writer' && mine;
-    case 'recall': return s === 'check' && r === 'writer' && mine;
+    case 'submit': return s === 'draft' && writes && mine;
+    case 'recall': return s === 'check' && writes && mine;
     case 'ask': return r === 'checker' && (s === 'check' || (s === 'draft' && mine));
     case 'back': return (s === 'check' && r === 'checker' && !mine) || (s === 'approve' && r === 'approver');
     case 'publish': return s === 'approve' && r === 'approver';
-    case 'revise': return (s === 'live' || s === 'off') && (r === 'checker' || (r === 'writer' && a.kind !== 'job'));
+    case 'revise': return (s === 'live' || s === 'off') && (r === 'checker' || (writes && a.kind !== 'job'));
     case 'remove': return !!a.live && r === 'approver'; // 直している途中でも、出ている記事はすぐ止められる
     case 'restore': return s === 'live' && r === 'approver';
     case 'discard': return s === 'draft' && mine;
     default: return false;
   }
 }
-export const kindsFor = (u) => ({ writer: ['news', 'post'], checker: ['news', 'post', 'job'] }[u?.role] || []);
+export const kindsFor = (u) => ({ writer: ['news', 'post'], checker: ['news', 'post', 'job'], approver: ['news', 'post'] }[u?.role] || []);
 // いま動く番の役割
 export const turn = (a) => ({ draft: a.owner, check: 'checker', approve: 'approver' }[a.state] || null);
 
