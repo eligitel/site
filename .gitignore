@@ -1,0 +1,6 @@
+node_modules/
+dist/
+preview/
+.wrangler/
+.dev.vars
+seed.sql

@@ -1,0 +1,19 @@
+{
+  "name": "eligitel-cms",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "eligitel-cms", "database_id": "作成したあとに入れる" }],
+  "observability": { "enabled": true },
+  "vars": {
+    "ORIGIN": "作成したあとに入れる（例 https://eligitel-cms.○○.workers.dev）",
+    "SITE_ORIGIN": "作成したあとに入れる（例 https://○○.pages.dev）",
+    "GH_REPO": "作成したあとに入れる（組織名/リポジトリ名）",
+    "GH_BRANCH": "main",
+    "MAIL_ACCOUNT": "メールを送るGoogleアカウント",
+    "MAIL_FROM": "届いたメールに出る送信元（同じアカウントか、その別名）"
+  }
+  // 秘密の値は、ここに書かず wrangler secret put で入れる:
+  // SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GH_APP_ID, GH_INSTALLATION_ID, GH_PRIVATE_KEY, APPROVE_KEY（tools/keys.mjs で作る）
+}
