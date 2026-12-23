@@ -194,7 +194,7 @@ page({ ref: '', cls: 'home', body: ({ head }) => `${head}<div class="band hero">
 <button type="button" class="knob" aria-label="1つ目の山を動かす。左右で周波数、上下で減衰"></button><button type="button" class="knob" aria-label="2つ目の山を動かす。左右で周波数、上下で減衰"></button></div>
 <div class="wrap title"><div><h1 lang="en">${home.h1}</h1><p>${home.h2}</p></div></div></div>
 <main id="main">
-<section class="intro${size('site/tower.jpg') ? '' : ' solo'}">${size('site/tower.jpg') ? `<div class="pic">${img('site/tower.jpg', '紅白の通信鉄塔とパラボラアンテナ', { eager: true })}</div>` : ''}<div class="txt"><p>${home.lead}</p>${more('page', 'business', '事業内容')}</div></section>
+<section class="intro${size('post/p28-2.jpg') ? '' : ' solo'}">${size('post/p28-2.jpg') ? `<div class="pic">${img('post/p28-2.jpg', 'オフィスの窓から見える東京の街', { eager: true })}</div>` : ''}<div class="txt"><p>${home.lead}</p>${more('page', 'business', '事業内容')}</div></section>
 <section class="wrap services"><h2>事業内容</h2><ol>${business.services.map((s) => `<li><a href="${href('page', 'business', '#' + s.id)}"><span>${s.title}</span>${img(`site/${s.img}.jpg`, '')}</a></li>`).join('')}</ol></section>
 <section class="wrap latest"><div><h2>お知らせ</h2>${more('page', 'news', 'お知らせ一覧')}</div><ul class="rows">${news.slice(0, 3).map(newsRow).join('')}</ul></section>
 <section class="life"><div class="wrap"><h2>Eligitelの日常</h2>${more('page', 'blog', 'すべて見る')}</div><ul class="strip" tabindex="0" aria-label="ブログの最新記事">${posts.filter((p) => p.images.some((x) => size(x))).slice(0, 10).map(postCard).join('')}</ul></section>
@@ -276,7 +276,7 @@ lang = 'en';
 <button type="button" class="knob" aria-label="Move the first peak. Left and right for frequency, up and down for damping"></button><button type="button" class="knob" aria-label="Move the second peak. Left and right for frequency, up and down for damping"></button></div>
 <div class="wrap title"><div><h1>${H.h1}</h1><p>${H.h2}</p></div></div></div>
 <main id="main">
-<section class="intro${size('site/tower.jpg') ? '' : ' solo'}">${size('site/tower.jpg') ? `<div class="pic">${img('site/tower.jpg', 'Red and white telecommunications tower with parabolic antennas', { eager: true })}</div>` : ''}<div class="txt"><p>${B.intro[2]}</p>${more('page', 'en/business', B.h1)}</div></section>
+<section class="intro${size('post/p28-2.jpg') ? '' : ' solo'}">${size('post/p28-2.jpg') ? `<div class="pic">${img('post/p28-2.jpg', 'View over Tokyo from the office window', { eager: true })}</div>` : ''}<div class="txt"><p>${B.intro[2]}</p>${more('page', 'en/business', B.h1)}</div></section>
 <section class="wrap services"><h2>${B.h1}</h2><ol>${B.services.map((s) => `<li><a href="${href('page', 'en/business', '#' + s.id)}"><span>${s.title}</span>${img(`site/${s.img}.jpg`, '')}</a></li>`).join('')}</ol></section>
 <section class="wrap latest"><div><h2>News</h2>${more('page', 'en/news', 'All news')}</div><ul class="rows">${news.slice(0, 3).map(newsRow).join('')}</ul></section>
 <section class="life"><div class="wrap"><h2>Eligitel blog</h2>${more('page', 'en/blog', 'See all')}</div><ul class="strip" tabindex="0" aria-label="Latest blog posts">${posts.filter((p) => p.images.some((x) => size(x))).slice(0, 10).map(postCard).join('')}</ul></section>
