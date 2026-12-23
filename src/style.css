@@ -27,7 +27,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.lang b{display:block;font:500 15px/1 var(--en);padding-top:calc(21px - .5em)}.lang [aria-current] b{font-weight:700}
 /* 上の帯。ロゴは青い印と白い文字 */
 .top{display:flex;align-items:center;gap:24px;padding:18px var(--g);background:var(--deep)}
-.logo,.top nav,.top li,.lang,.dial{flex:none}.logo{display:block}.logo svg{height:clamp(30px,2.9vw,40px);width:auto;display:block}
+.logo,.top nav,.top li,.lang,.dial{flex:none}.logo{display:block}.logo svg{height:clamp(36.4px,3.52vw,48.6px);width:auto;display:block}
 .top nav{margin-left:auto}.top li+li{margin-left:clamp(16px,2.1vw,32px)}
 .top ul{display:flex;font-size:15px;font-weight:700}
 .top li a{white-space:nowrap;text-decoration:none;padding:12px 0;display:block;position:relative}
@@ -177,7 +177,7 @@ main.wrap>p:only-child{padding-block:72px}
 /* 下の紺の面とダイヤル */
 .foot{background:var(--deep);color:#fff}
 .foot .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:48px clamp(32px,6vw,96px);padding-block:clamp(48px,6vw,96px)}
-.who{display:flex;flex-direction:column;gap:14px;line-height:1.7}.who svg{height:44px;width:auto;align-self:start;margin-bottom:10px}.copy{margin-top:auto;font-size:13px;color:var(--sub)}
+.who{display:flex;flex-direction:column;gap:14px;line-height:1.7}.who svg{height:53.4px;width:auto;align-self:start;margin-bottom:10px}.copy{margin-top:auto;font-size:13px;color:var(--sub)}
 .pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.6vw,18px) clamp(8px,1.4vw,16px)}
 .pad a{display:grid;justify-items:center;align-content:center;gap:6px;text-decoration:none;font-size:14px;line-height:1.35;text-align:center;padding:12px 4px;min-height:104px;border-radius:3px;background:#16263d;transition:background .15s,transform .12s}
 .pad b{font:400 34px/1 var(--en)}.pad a:hover{background:#28456b}.pad a:active{transform:scale(.95);background:var(--hi);color:var(--ground)}.pad [aria-current]{box-shadow:inset 0 0 0 2px #fff}
@@ -186,7 +186,7 @@ dialog[open]{display:flex;flex-direction:column}dialog .pad{flex:1;max-width:520
 dialog::backdrop{background:var(--ground)}.close{align-self:flex-end;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:.3em}
 
 @media(max-width:1200px){.top nav{display:none}.lang{margin-left:auto}.dial{display:block}}
-@media(max-width:350px){.top{gap:8px!important}.logo svg{height:18px!important}}
+@media(max-width:350px){.top{gap:8px!important}.logo svg{height:21.9px!important}}
 @media(max-width:760px){
 .intro,.work,.latest,.recruit .wrap,.years section,.facts,.fw,.strength article,.svc article,.vision,.policy,.foot .wrap{grid-template-columns:minmax(0,1fr)}
 .intro .pic{height:74vw}.intro .txt,.work .txt{padding:36px var(--g) 52px}
@@ -194,7 +194,7 @@ dialog::backdrop{background:var(--ground)}.close{align-self:flex-end;min-height:
 .frame{max-width:420px;margin-inline:auto}
 .rows a{grid-template-columns:minmax(0,1fr)}.rows time{font-size:14px}
 .team article{grid-template-columns:minmax(0,1fr)}.face{width:min(62vw,280px)}
-.facts dl div{grid-template-columns:6.2em minmax(0,1fr)}.facts.wide-dt dl div{grid-template-columns:minmax(0,1fr);gap:2px}.top{gap:12px;padding-block:14px}.logo svg{height:21px}.lang>*{width:44px}
+.facts dl div{grid-template-columns:6.2em minmax(0,1fr)}.facts.wide-dt dl div{grid-template-columns:minmax(0,1fr);gap:2px}.top{gap:12px;padding-block:14px}.logo svg{height:25.5px}.lang>*{width:44px}
 .logos{grid-template-columns:repeat(2,minmax(0,220px))}.logos li{height:84px}.logos img{max-height:60px}
 .wall{columns:2;column-gap:14px}.wall span{font-size:15px}.wall li{padding-bottom:24px}
 .joblist a{grid-template-columns:minmax(0,1fr)}
