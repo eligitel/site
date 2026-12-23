@@ -87,13 +87,15 @@ async function step(env, u, id, { name, rev, note = '', version }) {
     if (!got.meta.changes) throw clash();
     try {
       const who = `${KINDS[a.kind]}「${a.live?.ja.title || x.archive?.ja.title}」`;
+      // もう使わない写真は、だれでも見られるリポジトリにも置いたままにしない（もう一度公開するときは、また入る）
+      const keep = a.live ? mine(a.live) : [], left = (x.archive ? mine(x.archive) : []).filter((p) => !keep.includes(p)).map((p) => `static/images/${photoPath(a, { id: p })}`);
       if (x.site === 'put') {
         const ids = mine(a.live), s = await shas(env, ids); if (ids.some((p) => !s[p])) throw new Oops(409, '写真の準備が終わっていません。もう一度押してください');
         const put = files(a, a.live); more.want = await mark(...Object.values(put));
         const pics = Object.fromEntries(ids.map((p) => [`static/images/${photoPath(a, { id: p })}`, s[p]])), o = { key: key(a), text: more.want, photos: pics, by: u.role, at: new Date(at).toISOString(), article: id, rev };
         put[approvalPath(o.key)] = `${JSON.stringify({ ...o, sig: await sign(env.APPROVE_KEY, approvalText(o)) }, null, 1)}\n`;
-        await commit(env, { put, pics, message: `公開: ${who}\n\n${x.did}\n記事: ${id} 番号: ${rev}` });
-      } else { more.want = ''; await commit(env, { drop: paths(a), message: `取り下げ: ${who}\n\n${x.did}\n記事: ${id} 番号: ${rev}` }); }
+        await commit(env, { put, pics, drop: left, message: `公開: ${who}\n\n${x.did}\n記事: ${id} 番号: ${rev}` });
+      } else { more.want = ''; await commit(env, { drop: [...paths(a), ...left], message: `取り下げ: ${who}\n\n${x.did}\n記事: ${id} 番号: ${rev}` }); }
     } catch (e) {
       await env.DB.prepare('UPDATE articles SET busy = 0 WHERE id = ? AND busy = ?').bind(id, at).run();
       if (e instanceof Oops) throw e; console.error(e.message);
