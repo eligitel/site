@@ -27,7 +27,7 @@ export const about = {
   logos: [
     ['about-iso', 'ISO 27001:2022 認証取得（Intertek、UKAS）'],
     ['about-jaipa', 'JAIPA'],
-    ['about-jusa', 'JUSA 一般社団法人日本ユニファイド通信事業者協会'],
+    ['about-jusa', 'JUSA 一般社団法人日本ユニファイド通信事業者協会', 'png'],
     ['about-iwakifc', 'IWAKI FC Support partner'],
   ],
   team: [
