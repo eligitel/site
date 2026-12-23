@@ -107,7 +107,7 @@ const NAVS = {
   en: [['news', 'News', '1'], ['aboutus', 'About us', '2'], ['business', 'Our values', '3'], ['jobs', 'Careers', '4'], ['blog', 'Eligitel blog', '5'], ['stat', 'Privacy Policy Statement', '6']],
 };
 const UI = {
-  ja: { rest: ['働く環境', 'お問い合わせ', 'LinkedIn', '募集中の求人', 'ホーム', '先頭へ'], menu: 'メニュー', close: '閉じる', main: 'メイン', foot: 'フッター', skip: '本文へ', home: 'Eligitel ホーム', ring: '押すと鳴る', tone: (k) => `電話の${k}番のプッシュ音を鳴らす`, who: `<p>${site.name}</p><p>〒105-7510 東京都港区海岸1-7-1<br>東京ポートシティ竹芝 10F</p>` },
+  ja: { rest: ['働く環境', 'お問い合わせ', 'LinkedIn', '募集中の求人', 'ホーム', '先頭へ'], menu: 'メニュー', close: '閉じる', main: 'メイン', foot: 'フッター', skip: '本文へ', home: 'Eligitel ホーム', ring: 'Press to hear', tone: (k) => `電話の${k}番のプッシュ音を鳴らす`, who: `<p>${site.name}</p><p>〒105-7510 東京都港区海岸1-7-1<br>東京ポートシティ竹芝 10F</p>` },
   en: { rest: ['Working style', 'Contact', 'LinkedIn', 'Job openings', 'Home', 'Back to top'], menu: 'Menu', close: 'Close', main: 'Main', foot: 'Footer', skip: 'Skip to content', home: 'Eligitel home', ring: 'Press to hear', tone: (k) => `Play the push-button tone for ${k}`, who: `<p>${en.site.name}</p><p>${en.site.address.join('<br>')}</p>` },
 };
 const loc = (k) => (lang === 'en' ? (k ? 'en/' + k : 'en') : k); // いまの言語のページ名
@@ -168,7 +168,7 @@ const header = (nav, other, alt) => {
 <button type="button" class="dial" data-open aria-haspopup="dialog" aria-label="${UI[lang].menu}"><i aria-hidden="true">${'<s></s>'.repeat(9)}</i></button></header>`;
 };
 const band = (head, key, h1, sub = '') => `${head}<div class="band">${wave(key)}<div class="wrap title"><div><h1>${h1}</h1>${sub}</div>
-<button type="button" class="tone" data-tone="${key}" aria-label="${UI[lang].tone(key)}"><b aria-hidden="true">${key}</b><span>${UI[lang].ring}</span></button></div></div>`;
+<button type="button" class="tone" data-tone="${key}" aria-label="${UI[lang].tone(key)}"><b aria-hidden="true">${key}</b><span lang="en">${UI[lang].ring}</span></button></div></div>`;
 
 /* ---------- 部品 ---------- */
 // 英語の画面では英語版の題名と記事を出す。英語版がまだ無い記事は、日本語の題名のまま日本語の記事へ
