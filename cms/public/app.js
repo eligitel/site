@@ -83,7 +83,7 @@ function editor() {
 ${field(`${l}-title`, job ? '職種' : '題名', a[l].title, MAX.title, { lang: l })}${a.kind === 'news' ? field(`${l}-sub`, '副題（なくてもよい）', a[l].sub, MAX.sub, { lang: l }) : ''}
 ${l === 'ja' ? field('date', '日付', a.date, 10, { type: 'date', help: 'サイトに出る日付です。先の日付にしても、自動では公開されません。' }) : ''}
 ${job ? JOB.map(([k, n]) => field(`${l}-${k}`, l === 'en' ? n.replace(/（.*/, '') : n, a[l][k], MAX[k], { lang: l })).join('') : ''}
-${field(`${l}-body`, '本文', a[l].body, MAX.body, { area: 1, lang: l, help: l === 'ja' ? '1行あけると、段落が分かれます。' : '' })}
+${field(`${l}-body`, '本文', a[l].body, MAX.body, { area: 1, lang: l, help: l === 'ja' ? `1行あけると、段落が分かれます。${a.kind === 'post' ? '写真だけの記事なら、空のままでかまいません。' : ''}` : '' })}
 ${l === 'ja' && job ? `<label class="check"><input type="checkbox" id="open"${a.open ? ' checked' : ''}><span>募集中として一覧に出す</span></label>` : ''}
 <div class="f"><span class="lab">写真</span>${l === 'ja' ? `<small>${MAX.photos}枚まで入れられます。何もしなければ、本文の下に並びます。撮影場所の情報は自動で消えます。</small>` : a.photos.length ? '' : '<small>写真はありません。</small>'}
 ${photosOf(a, l)}${l === 'ja' ? '<div><button type="button" class="btn" id="add">写真を選ぶ</button><input type="file" id="file" accept="image/*" multiple hidden></div>' : ''}</div>

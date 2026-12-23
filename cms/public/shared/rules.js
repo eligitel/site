@@ -34,7 +34,9 @@ export const realDate = (d) => { if (!/^\d{4}-\d\d-\d\d$/.test(d || '')) return 
 const ADDRESS = /[\d０-９]+\s*[-－−‐ー–]\s*[\d０-９]+|丁目|番地|[\d０-９]+\s*(階|[FＦ])/i;
 export function missing(a, lang) {
   const L = lang === 'en' ? '英語の' : '', names = { title: a.kind === 'job' ? '職種' : '題名', body: '本文', ...Object.fromEntries(JOB) }, out = [];
-  for (const f of fields(a)) if (!clean(a[lang][f])) out.push([`${lang}-${f}`, L + names[f]]);
+  // 日常は、題名と写真だけでもよい。日本語に本文があれば、英語にも要る
+  const pics = a.kind === 'post' && a.photos.length > 0 && !clean(a.ja.body);
+  for (const f of fields(a)) if (!clean(a[lang][f]) && !(f === 'body' && pics)) out.push([`${lang}-${f}`, L + names[f]]);
   // 今のサイトから移した写真は、説明が無いまま載っていたものもあるので求めない
   a.photos.forEach((p, i) => { if (!p.path && !clean(p[lang])) out.push([`${lang}-photo-${p.id}`, `${i + 1}枚目の写真の${L}説明`]); });
   for (const n of new Set(a[lang].body.split('\n').map(photoAt))) if (n > a.photos.length) out.push([`${lang}-body`, `${L}本文の${token(n)}に合う写真`]);

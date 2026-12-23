@@ -76,6 +76,13 @@ test('前のサイトから移した記事を直して公開できる。アド�
   const v = (await get(boss, id)).versions; assert.equal(v.length, 1); assert.deepEqual((await get(desk, id)).versions, []); assert.equal((await step(chk, id, 'restore', { version: v[0].id })).status, 403); await good(boss, id, 'restore', { version: v[0].id });
   const x = await get(boss, id); assert.equal(x.article.ja.title, a0.ja.title); assert.equal(x.versions[0].title, '直した題名'); const out = w.deploy(); assert.ok(fs.readFileSync(path.join(out, 'news/20261001/index.html'), 'utf8').includes('〒')); assert.deepEqual((await boss.api('POST', 'look')).waiting, []);
 });
+test('日常は、題名と写真だけでも公開できる。日本語に本文があれば、英語にも要る', async () => {
+  const id = await draft('post', '写真だけ'); await put(desk, id, { ja: { body: '' } }); assert.deepEqual((await step(desk, id, 'submit')).list.map((x) => x[0]), ['ja-body'], '写真もないとき');
+  const pid = (await desk.api('POST', `articles/${id}/photos`, jpeg())).photo.id; await put(desk, id, { photos: [{ id: pid, ja: '説明' }] }); await good(desk, id, 'submit');
+  await put(chk, id, { en: { title: 'Photo only' }, photos: [{ id: pid, en: 'Photo' }], ja: { body: '本文' }, enOk: true }); assert.deepEqual((await step(chk, id, 'ask')).list.map((x) => x[0]), ['en-body']);
+  await put(chk, id, { ja: { body: '' }, enOk: true }); await good(chk, id, 'ask'); assert.equal((await boss.api('POST', `photos/${pid}/push`)).status, 200); await good(boss, id, 'publish');
+  const f = (await get(boss, id)).article.meta, out = w.deploy(); for (const l of ['', 'en/']) assert.ok(fs.readFileSync(path.join(out, `${l}post/${f.slug}/index.html`), 'utf8').includes(`${f.file}-${pid}.jpg`)); assert.deepEqual((await boss.api('POST', 'look')).waiting, []);
+});
 test('直している途中の取り下げと、直すのをやめたとき', async () => { const id = 'news20260903'; await good(desk, id, 'revise'); await good(boss, id, 'remove'); assert.equal(w.git.read('content/news/20260903.md'), undefined); assert.equal((await get(desk, id)).article.state, 'draft'); await good(desk, id, 'discard'); assert.equal((await get(desk, id)).article.state, 'off'); });
 test('窓口は英語、採用、ほかの段階を変えられない', async () => {
   const id = await draft(); await put(desk, id, { en: { title: 'X' }, enOk: true, meta: { slug: 'x' }, state: 'live' }); const a = (await get(desk, id)).article; assert.equal(a.en.title, ''); assert.equal(a.state, 'draft'); assert.equal(a.meta.slug, null);
