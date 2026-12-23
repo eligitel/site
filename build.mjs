@@ -320,11 +320,11 @@ lang = 'ja';
 const mark = (a) => createHash('sha256').update(a.raw + (a.en ? '\0' + a.en.raw : '')).digest('hex').slice(0, 16);
 function approvals(list) {
   const at = (p) => path.join(ROOT, p), read = (p) => (fs.existsSync(at(p)) ? JSON.parse(fs.readFileSync(at(p), 'utf8')) : null);
-  if (!fs.existsSync(at('approvals/key.pub'))) { if (process.env.CF_PAGES) throw new Error('approvals/key.pub がないので、承認を確かめられません'); return; } // 手元の確認では省く
-  const pub = fs.readFileSync(at('approvals/key.pub'), 'utf8'), base = read('approvals/base.json') || { text: {}, photos: {} }, bad = [];
+  const cloud = !!(process.env.CF_PAGES || process.env.WORKERS_CI), pub = fs.existsSync(at('approvals/key.pub')) ? fs.readFileSync(at('approvals/key.pub'), 'utf8') : '', base = read('approvals/base.json') || { text: {}, photos: {} }, bad = [];
+  if (!pub && !cloud) return; // 手元の確認では省く。key.pub がないうちは、移行した記事（base.json）だけが通る
   const blob = (p) => { const b = fs.readFileSync(at(p)); return createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'); };
   for (const [k, a] of list) {
-    const o = read(approvalPath(k)), signed = o && o.key === k && verify(null, approvalText(o), pub, Buffer.from(String(o.sig), 'base64')), ok = o ? signed && o.text === mark(a) : base.text[k] === mark(a);
+    const o = read(approvalPath(k)), signed = o && pub && o.key === k && verify(null, approvalText(o), pub, Buffer.from(String(o.sig), 'base64')), ok = o ? signed && o.text === mark(a) : base.text[k] === mark(a);
     if (!ok) { bad.push(`${k}: ${o ? '承認のあとに内容が変わっています' : '承認の記録がありません'}`); continue; }
     for (const i of new Set([...a.images, ...(a.en?.images || [])])) { const p = `static/images/${i}`; if (fs.existsSync(at(p)) && blob(p) !== (signed && o.photos[p] || base.photos[p])) bad.push(`${k}: 写真 ${i} に承認の記録がありません`); }
   }

@@ -4,3 +4,4 @@ preview/
 .wrangler/
 .dev.vars
 seed.sql
+cms/public/seed/

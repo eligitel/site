@@ -3,6 +3,7 @@ import { RuleError, KINDS, can, turn, create, edit, addPhoto, act, missing } fro
 import { files, paths, key, mark, photoPath, approvalPath, approvalText } from '../public/shared/article.js';
 import * as auth from './auth.js';
 import { send } from './mail.js';
+import { setup } from './setup.js';
 import { blob, commit, picture } from './github.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
@@ -178,6 +179,7 @@ export default {
       if (pathname === '/auth/start' && req.method === 'GET') return await auth.start(req, env);
       if (pathname === '/auth/mail' && req.method === 'GET') return await auth.start(req, env, true);
       if (pathname === '/auth/callback' && req.method === 'GET') return await auth.callback(req, env);
+      if (pathname === '/setup' && req.method === 'GET') { const s = await setup(env); return new Response(s, { headers: { ...HEAD, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...(/^\d+$/.test(s) ? { Refresh: '1' } : {}) } }); }
       if (pathname.startsWith('/api/')) {
         const r = await api(req, env, pathname); if (r instanceof Response) return r;
         const h = new Headers({ ...HEAD, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); for (const c of r.cookies || []) h.append('Set-Cookie', c);

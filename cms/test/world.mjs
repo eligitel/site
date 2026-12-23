@@ -1,7 +1,7 @@
 // 手元だけの試験の世界。サーバーは本物と同じ実行環境（workerd）で動かし、Google・メール・GitHub・公開先は見せかけにする
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import crypto from 'node:crypto'; import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild'; import { Miniflare, Response, convertV4MiniflareOptions } from 'miniflare';
-import { sql, base } from '../tools/import.mjs';
+import { sql, base, seed as pieces } from '../tools/import.mjs';
 const HERE = path.dirname(new URL(import.meta.url).pathname), CMS = path.join(HERE, '..'), SITE = path.join(CMS, '..');
 export const ORIGIN = 'https://cms.test', WWW = 'https://www.test';
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -9,7 +9,7 @@ const ed = crypto.generateKeyPairSync('ed25519'), APPROVE_KEY = ed.privateKey.ex
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 
-export async function world({ seed = false, mail = true, users = [['writer@example.com', '窓口一', 'writer'], ['writer2@example.com', '窓口二', 'writer'], ['checker@example.com', '確認担当', 'checker'], ['approver@example.com', '承認担当', 'approver']] } = {}) {
+export async function world({ seed = false, mail = true, blank = false, env = {}, users = [['writer@example.com', '窓口一', 'writer'], ['writer2@example.com', '窓口二', 'writer'], ['checker@example.com', '確認担当', 'checker'], ['approver@example.com', '承認担当', 'approver']] } = {}) {
   const w = { mails: [], google: { email: '' }, fail: {}, grant: {}, calls: [], version: {}, claims: {} };
   /* 見せかけのGitHub */
   const sha = (s) => crypto.createHash('sha1').update(s).digest('hex'), git = w.git = { blobs: new Map(), trees: new Map(), commits: new Map(), ref: '', log: [] };
@@ -43,12 +43,13 @@ export async function world({ seed = false, mail = true, users = [['writer@examp
     if (u.origin === WWW && u.pathname === '/version.json') return json(w.version);
     return json({ unexpected: req.url }, 599);
   };
+  const seeds = blank ? await pieces() : [];
   const js = (await build({ entryPoints: [path.join(CMS, 'src/index.js')], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
   const mf = w.mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: js, compatibilityDate: '2026-12-01', d1Databases: ['DB'], outboundService: out,
-    bindings: { ORIGIN, SITE_ORIGIN: WWW, SECRET: 'secret-for-test', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'gs', MAIL_ACCOUNT: 'Sender@example.com', MAIL_FROM: 'from@example.com', GH_APP_ID: '123', GH_INSTALLATION_ID: '77', GH_PRIVATE_KEY: privateKey, GH_REPO: 'eligitel/site', GH_BRANCH: 'main', APPROVE_KEY },
-    serviceBindings: { ASSETS: (req) => { let p = new URL(req.url).pathname; if (p === '/') p = '/index.html'; const f = path.join(CMS, 'public', path.normalize(p)); return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' } }) : new Response('なし', { status: 404 }); } } }));
+    bindings: { ORIGIN, SITE_ORIGIN: WWW, SECRET: 'secret-for-test', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'gs', MAIL_ACCOUNT: 'Sender@example.com', MAIL_FROM: 'from@example.com', GH_APP_ID: '123', GH_INSTALLATION_ID: '77', GH_PRIVATE_KEY: privateKey, GH_REPO: 'eligitel/site', GH_BRANCH: 'main', APPROVE_KEY, ...env },
+    serviceBindings: { ASSETS: (req) => { let p = new URL(req.url).pathname; if (p === '/') p = '/index.html'; const n = /^\/seed\/(\d+)\.json$/.exec(p); if (n) return seeds[n[1]] ? json(seeds[n[1]]) : new Response('なし', { status: 404 }); const f = path.join(CMS, 'public', path.normalize(p)); return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' } }) : new Response('なし', { status: 404 }); } } }));
   const db = w.db = await mf.getD1Database('DB'), run = async (s) => { const L = s.replace(/^\s*--.*$/gm, '').replace(/--[^\n']*$/gm, '').split(/;\s*\n/).map((x) => x.trim()).filter(Boolean); for (let i = 0; i < L.length; i += 40) await db.batch(L.slice(i, i + 40).map((x) => db.prepare(x))); };
-  await run(fs.readFileSync(path.join(CMS, 'schema.sql'), 'utf8')); if (seed) { const s = (await sql()).split(/;\n(?=INSERT|UPDATE|$)/).filter((x) => x.trim()); for (let i = 0; i < s.length; i += 30) await db.batch(s.slice(i, i + 30).map((x) => db.prepare(x))); }
+  if (blank) users = []; else await run(fs.readFileSync(path.join(CMS, 'schema.sql'), 'utf8')); if (seed && !blank) { const s = (await sql()).split(/;\n(?=INSERT|UPDATE|$)/).filter((x) => x.trim()); for (let i = 0; i < s.length; i += 30) await db.batch(s.slice(i, i + 30).map((x) => db.prepare(x))); }
   for (const u of users) await db.prepare("INSERT INTO users (email, name, role, active, added_at, added_by) VALUES (?, ?, ?, 1, 0, '')").bind(...u).run();
   /* 1人分のブラウザ */
   w.browser = () => { const jar = new Map(), b = { jar,
@@ -59,7 +60,7 @@ export async function world({ seed = false, mail = true, users = [['writer@examp
   w.connect = async (email = 'sender@example.com', grant = { refresh_token: 'rt', scope: 'openid https://www.googleapis.com/auth/gmail.send email' }) => { w.grant = grant; const l = await w.browser().google(email, { at: '/auth/mail' }); w.grant = {}; return l; };
   w.code = () => /認証コード：(\d{6})/.exec(w.mails.at(-1).text)[1];
   w.as = (email) => w.browser().login(email);
-  if (mail) await w.connect();
+  if (mail && !blank) await w.connect();
   // リポジトリの今の中身からサイトを組み立て、公開先に置く
   w.deploy = () => { const t = w.site ||= fs.mkdtempSync(path.join(os.tmpdir(), 'site-')); for (const d of ['src', 'cms/public/shared', 'static/fonts', 'static/logo.svg', 'build.mjs']) fs.cpSync(path.join(SITE, d), path.join(t, d), { recursive: true }); for (const d of ['content', 'approvals', 'dist']) fs.rmSync(path.join(t, d), { recursive: true, force: true }); fs.rmSync(path.join(t, 'static/images'), { recursive: true, force: true }); for (const [p, s] of git.files()) { fs.mkdirSync(path.dirname(path.join(t, p)), { recursive: true }); fs.writeFileSync(path.join(t, p), git.blobs.get(s)); } execFileSync('node', ['build.mjs'], { cwd: t, stdio: 'pipe', env: { ...process.env, CF_PAGES: '1' } }); w.version = JSON.parse(fs.readFileSync(path.join(t, 'dist/version.json'))); return path.join(t, 'dist'); };
   w.end = async () => { await mf.dispose(); if (w.site) fs.rmSync(w.site, { recursive: true, force: true }); };

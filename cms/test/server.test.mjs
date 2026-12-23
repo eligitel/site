@@ -104,3 +104,13 @@ test('使う人：承認する人だけが足し引きでき、止めた人は�
 });
 test('データベースで止めただけでも、すぐ入れなくなる', async () => { const b = await w.as(A); await w.db.prepare('UPDATE users SET active = 0 WHERE email = ?').bind(A).run(); assert.equal((await b.api('GET', 'me')).status, 401); await w.db.prepare('UPDATE users SET active = 1 WHERE email = ?').bind(A).run(); });
 test('ログアウトと12時間の期限', async () => { const b = await w.as(A); const k = b.jar.get('__Host-cms'); await b.api('POST', 'logout'); b.jar.set('__Host-cms', k); assert.equal((await b.api('GET', 'me')).status, 401); await w.db.prepare('UPDATE sessions SET expires = 1').run(); assert.equal((await boss.api('GET', 'me')).status, 401); });
+test('空のデータベースに、表、今の記事、使う人が入る。入れ終わったあとは何も変わらない', async () => {
+  const x = await world({ blank: true, env: { FIRST_USERS: 'Approver@example.com, 承認担当, approver\nchecker@example.com,確認担当,checker' } }); try {
+    const b = x.browser(), go = async () => (await b.fetch('/setup')).text(); let s, n = 0; while ((s = await go()) !== 'done') assert.ok(++n < 20, s);
+    const all = () => x.db.prepare('SELECT * FROM articles ORDER BY id').all().then((r) => r.results), a = await all(), want = await w.db.prepare("SELECT COUNT(*) n FROM articles WHERE rev = 1 AND updated = 0").first(); assert.ok(a.length >= want.n && a.length > 70);
+    const y = await world({ seed: true, mail: false }); try { assert.deepEqual(a, (await y.db.prepare('SELECT * FROM articles ORDER BY id').all()).results, '命令で入れたときと同じ'); } finally { await y.end(); }
+    assert.deepEqual((await x.db.prepare('SELECT email, role FROM users ORDER BY email').all()).results, [{ email: 'approver@example.com', role: 'approver' }, { email: 'checker@example.com', role: 'checker' }]);
+    await x.db.prepare("DELETE FROM users WHERE role = 'checker'").run(); await x.db.prepare('DELETE FROM articles WHERE id = ?').bind(a[0].id).run(); assert.equal(await go(), 'done'); assert.equal((await all()).length, a.length - 1); assert.equal((await x.db.prepare('SELECT COUNT(*) n FROM users').first()).n, 1);
+  } finally { await x.end(); }
+  const z = await world({ blank: true }); try { const b = z.browser(); let s; do s = await (await b.fetch('/setup')).text(); while (/^\d+$/.test(s)); assert.equal(s, 'FIRST_USERS', '承認する人がいないうちは終わらない'); } finally { await z.end(); }
+});
