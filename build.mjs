@@ -118,7 +118,7 @@ const keypad = (cur) => `<ul class="pad">${KEYS().map(([k, label, d]) => {
 }).join('')}</ul>`;
 const logoSvg = fs.existsSync(path.join(ROOT, 'static/logo.svg')) ? fs.readFileSync(path.join(ROOT, 'static/logo.svg'), 'utf8').trim() : '<b>eligitel</b>';
 
-const logoTop = logoSvg.replace('fill="currentColor"', 'fill="#fff"').replace('class="mk"', 'class="mk" fill="#0092c6"'); // 印は元のロゴの青。文字は濃紺の上なので白（今のサイトの下の帯と同じ白）
+const logoTop = logoSvg.replace('fill="currentColor"', 'fill="#fff"').replace('class="mk"', 'class="mk" fill="#2289b9"'); // 印は新しいロゴ（EligitelLogo2026）の青。下の線は文字の下の線と同じ高さ。文字は濃紺の上なので白（今のサイトの下の帯と同じ白）
 const logoFoot = logoSvg.replace('fill="currentColor"', 'fill="#fff"');
 
 function page({ kind = 'page', ref = '', nav = ref, title, desc, body, cls = '', alt = '' }) {
@@ -216,7 +216,7 @@ news.forEach(newsPage);
 
 /* ---------- 会社概要 ---------- */
 page({ ref: 'aboutus', title: '会社概要', body: ({ head }) => `${band(head, '2', '会社概要')}
-<main id="main"><section class="wrap facts"><dl>${about.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.map(esc).join('<br>')}</dd></div>`).join('')}</dl><ul class="logos">${about.logos.map(([i, a]) => `<li>${img(`site/${i}.jpg`, a)}</li>`).join('')}</ul></section>
+<main id="main"><section class="wrap facts"><dl>${about.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.map(esc).join('<br>')}</dd></div>`).join('')}</dl><ul class="logos">${about.logos.map(([i, a, x = 'jpg']) => `<li>${img(`site/${i}.${x}`, a)}</li>`).join('')}</ul></section>
 <section class="team"><div class="wrap"><h2 lang="en">Team members</h2>${about.team.map((t) => `<article><div class="face">${img(`site/${t.img}.jpg`, t.name)}</div><div><h3>${t.name}<small>${t.role}</small></h3>${t.body.map((b) => `<p>${nl(b)}</p>`).join('')}</div></article>`).join('')}</div></section></main>` });
 
 /* ---------- 事業内容 ---------- */
@@ -285,7 +285,7 @@ lang = 'en';
   page({ ref: 'en/news', nav: 'news', title: 'News', body: ({ head }) => `${band(head, '1', 'News')}
 <main id="main" class="wrap years">${years.map((y) => `<section><h2>${y}</h2><ul class="rows">${news.filter((a) => a.date.startsWith(y)).map(newsRow).join('')}</ul></section>`).join('')}</main>` });
   page({ ref: 'en/aboutus', nav: 'aboutus', title: 'About us', body: ({ head }) => `${band(head, '2', 'About us')}
-<main id="main"><section class="wrap facts wide-dt"><dl>${A.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.map(esc).join('<br>')}</dd></div>`).join('')}</dl><ul class="logos">${about.logos.map(([i, a]) => `<li>${img(`site/${i}.jpg`, i === 'about-iso' ? 'ISO 27001:2022 (Intertek, UKAS)' : i === 'about-jusa' ? 'JUSA' : a)}</li>`).join('')}</ul></section>
+<main id="main"><section class="wrap facts wide-dt"><dl>${A.facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v.map(esc).join('<br>')}</dd></div>`).join('')}</dl><ul class="logos">${about.logos.map(([i, a, x = 'jpg']) => `<li>${img(`site/${i}.${x}`, i === 'about-iso' ? 'ISO 27001:2022 (Intertek, UKAS)' : i === 'about-jusa' ? 'JUSA' : a)}</li>`).join('')}</ul></section>
 <section class="team"><div class="wrap"><h2>${A.teamTitle}</h2>${A.team.map((t) => `<article><div class="face">${img(`site/${t.img}.jpg`, t.name)}</div><div><h3>${t.name}<small>${t.role}</small></h3>${t.body.map((b) => `<p>${nl(b)}</p>`).join('')}</div></article>`).join('')}</div></section></main>` });
   page({ ref: 'en/business', nav: 'business', title: B.h1, body: ({ head }) => `${band(head, '3', B.h1)}
 <main id="main"><section class="wrap fw">${framework}<div class="prose">${B.intro.map((p) => `<p>${p}</p>`).join('')}</div></section>
