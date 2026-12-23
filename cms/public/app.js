@@ -1,5 +1,5 @@
 // 記事管理の画面。できること・できないことの判断は shared/rules.js と同じものを使い、最後はサーバーが決める
-import { KINDS, STATES, ROLES, JOB, MAX, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken } from './shared/rules.js';
+import { KINDS, STATES, JOB, MAX, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken } from './shared/rules.js';
 import { bodyMd } from './shared/article.js';
 import { makeMd } from './shared/md.js';
 
@@ -8,10 +8,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const p2 = (n) => String(n).padStart(2, '0'), when = (t) => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${p2(d.getMinutes())}`; };
 const day = (s, en) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); if (!m) return en ? 'No date' : '日付なし'; return en ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : `${+m[1]}年${+m[2]}月${+m[3]}日`; };
 const NONE = '（題名はまだありません）';
-let me = null, people = [], items = [], cur = null, view = 'home', filter = 'all', lang = 'ja', info = null, site = '';
+let me = null, people = [], items = [], cur = null, view = 'home', filter = 'all', lang = 'ja', info = null, site = '', unlinked = false;
 let tid; const toast = (t) => { $('#toast').textContent = t; clearTimeout(tid); tid = setTimeout(() => { $('#toast').textContent = ''; }, 6000); };
 // 役割ごとの呼び名。確認する人と承認する人は名前で、窓口は「窓口チーム」と呼ぶ
-const call = (r) => (r === 'writer' ? '窓口チーム' : people.filter((p) => p.role === r).map((p) => p.name).join('と') || ROLES[r]);
+const call = (r) => (r === 'writer' ? '窓口チーム' : people.filter((p) => p.role === r).map((p) => p.name).join('と') || { checker: '確認する人', approver: '承認する人' }[r]);
 
 /* ---------- サーバーとのやり取り ---------- */
 class Bad extends Error { constructor(status, j) { super(j.error || 'うまくいきませんでした'); Object.assign(this, { status, list: j.list || [], login: j.login, again: j.again }); } }
@@ -65,7 +65,7 @@ let shown = 30;
 function home() {
   const mine = items.filter((a) => turn(a) === me.role), rest = items.filter((a) => turn(a) !== me.role && (filter === 'all' || a.state === filter)), make = kindsFor(me);
   const lead = { writer: `書いた記事は、${call('checker')}が確認して英語にし、${call('approver')}が承認すると公開されます。`, checker: `日本語を確認し、英語を書いて、${call('approver')}へ渡します。`, approver: '承認すると公開されます。直してほしいときは、理由を書いて戻せます。' }[me.role];
-  main.innerHTML = `${info ? `<div class="news"><span>${esc(info)}</span></div>` : ''}
+  main.innerHTML = `${info ? `<div class="news"><span>${esc(info)}</span></div>` : ''}${unlinked ? '<div class="news"><span>承認した記事をサイトへ送る準備が、まだ終わっていません。</span><a class="btn main" href="/setup/github">GitHubとつなぐ</a></div>' : ''}
 <div class="head"><h1>${mine.length ? `あなたの番の記事：${mine.length}件` : 'あなたの番の記事はありません'}</h1>${make.length ? '<button type="button" class="btn main" id="new">新しい記事を書く</button>' : ''}<p>${esc(lead)}</p></div>
 ${mine.length ? `<ul class="list">${mine.map(row).join('')}</ul>` : ''}
 <h2 class="h2">ほかの記事</h2><div class="chips" role="group" aria-label="しぼりこみ">${[['all', 'すべて'], ...Object.entries(STATES)].map(([k, t]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
@@ -191,7 +191,7 @@ async function step(name, d) {
 }
 
 /* ---------- ログイン ---------- */
-const TOP = { 'login-again': 'ログインがうまくいきませんでした。もう一度押してください。', 'login-unknown': 'このGoogleアカウントは登録されていません。別のアカウントを選ぶか、登録を頼んでください。', 'login-wait': 'コードを何度も送ったので、1時間ほど待ってからやり直してください。', 'login-mail': `コードのメールを送れませんでした。少し待ってから、もう一度押してください。続くときは、${call('checker')}に知らせてください。`, 'mail-ok': 'メールを送れるようになりました。', 'mail-no': 'メールをつなげませんでした。決めたアカウントで、送信を許すを選んでください。' };
+const TOP = { 'login-again': 'ログインがうまくいきませんでした。もう一度押してください。', 'login-unknown': 'このGoogleアカウントは登録されていません。別のアカウントを選ぶか、登録を頼んでください。', 'login-wait': 'コードを何度も送ったので、1時間ほど待ってからやり直してください。', 'login-mail': `コードのメールを送れませんでした。少し待ってから、もう一度押してください。続くときは、田中聡太に知らせてください。`, 'mail-ok': 'メールを送れるようになりました。', 'mail-no': 'メールをつなげませんでした。決めたアカウントで、送信を許すを選んでください。' };
 let after = '';
 function login(why = '') { view = 'login'; me = null; $('#me').innerHTML = ''; main.innerHTML = `<div class="login"><h1>記事の管理にログイン</h1><p>登録した人だけが入れます。まずGoogleで本人を確かめ、次にメールで届く6桁のコードを入れます。</p>${why ? `<p class="err" role="alert">${esc(why)}</p>` : ''}<a class="btn main" href="/auth/start">Googleでログイン</a></div>`; }
 function codeForm() { view = 'code'; main.innerHTML = `<form class="login" id="cf"><h1>メールのコードを入れてください</h1><p>ログインしたGoogleアカウントのメールに、6桁のコードを送りました。10分たつと使えなくなります。</p><div class="f"><label for="code">6桁のコード</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></div><p class="err" id="ce" role="alert"></p><button class="btn main">入る</button><button type="button" class="link" id="again">コードを送り直す</button></form>`; $('#code').focus(); }
@@ -245,7 +245,7 @@ document.addEventListener('click', (e) => {
 async function boot() {
   const h = location.hash.slice(1); if (/^a-[a-z0-9]+$/.test(h)) { after = h.slice(2); try { sessionStorage.setItem('after', after); } catch { /* なくても動く */ } }
   if (h === 'code') { history.replaceState(null, '', '/'); return codeForm(); } if (TOP[h]) { history.replaceState(null, '', '/'); return login(TOP[h]); }
-  try { ({ me, site } = await api('GET', 'me')); } catch (e) { return e.login ? login() : (main.innerHTML = `<p class="err">${esc(e.message)}</p>`); }
+  try { ({ me, site, unlinked } = await api('GET', 'me')); } catch (e) { return e.login ? login() : (main.innerHTML = `<p class="err">${esc(e.message)}</p>`); }
   top(); try { after ||= sessionStorage.getItem('after') || ''; sessionStorage.removeItem('after'); } catch { /* なくても動く */ }
   await safe(async () => { const id = after; after = ''; await list(); if (id) await go(id); });
 }

@@ -4,7 +4,7 @@ import { files, paths, key, mark, photoPath, approvalPath, approvalText } from '
 import * as auth from './auth.js';
 import { send } from './mail.js';
 import { setup } from './setup.js';
-import { keyed, github, made } from './keys.js';
+import { keyed, github, made, again, refuse } from './keys.js';
 import { blob, commit, picture } from './github.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
@@ -158,7 +158,7 @@ async function api(req, env, path) {
   if (p === 'POST /api/logout') return auth.logout(req, env);
   const u = await auth.who(req, env); if (!u) throw new Oops(401, 'ログインしてください', { login: true }); env = await keyed(env);
   const ok = async (x) => ({ json: await x });
-  if (p === 'GET /api/me') return { json: { me: u, site: env.SITE_ORIGIN } };
+  if (p === 'GET /api/me') return { json: { me: u, site: env.SITE_ORIGIN, unlinked: u.role === 'approver' && !(env.GH_APP_ID && env.GH_INSTALLATION_ID && env.APPROVE_KEY) } };
   if (p === 'GET /api/articles') return ok(list(env));
   if (p === 'POST /api/articles') return ok(add(env, u, await body()));
   if (p === 'POST /api/look') return ok(look(env));
@@ -181,7 +181,7 @@ export default {
       if (pathname === '/auth/mail' && req.method === 'GET') return await auth.start(req, env, true);
       if (pathname === '/auth/callback' && req.method === 'GET') return await auth.callback(req, env);
       if (pathname === '/setup' && req.method === 'GET') { const s = await setup(env); return new Response(s, { headers: { ...HEAD, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...(/^\d+$/.test(s) ? { Refresh: '1' } : {}) } }); }
-      if (pathname === '/setup/github' && req.method === 'GET') { const u = await auth.who(req, env); if (!u) return new Response(null, { status: 302, headers: { Location: `${env.ORIGIN}/` } }); boss(u); return await github(env); }
+      if (pathname === '/setup/github' && req.method === 'GET') { const u = await auth.who(req, env); if (!u) return new URL(req.url).searchParams.has('go') ? new Response(null, { status: 302, headers: { Location: `${env.ORIGIN}/` } }) : again(); if (u.role !== 'approver') return refuse(u.name); return await github(env); }
       if (pathname === '/setup/github/done' && req.method === 'GET') return await made(req, env);
       if (pathname.startsWith('/api/')) {
         const r = await api(req, env, pathname); if (r instanceof Response) return r;
