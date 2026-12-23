@@ -134,7 +134,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .facts dl{margin:0;border-top:2px solid var(--ink)}
 .facts dl div{display:grid;grid-template-columns:8em minmax(0,1fr);gap:16px;padding:18px 0;border-bottom:1px solid var(--line)}
 .facts.wide-dt dl div{grid-template-columns:11em minmax(0,1fr)}.facts dt{color:var(--sub)}.facts dd{margin:0;font-weight:700}
-.logos{display:grid;gap:28px;align-content:start;justify-items:start}.logos img{max-height:104px;width:auto;max-width:220px;background:#fff;padding:12px 14px;border-radius:3px}
+.logos{display:grid;grid-template-columns:minmax(0,220px);gap:28px;align-content:start}.logos li{height:104px;background:#fff;border-radius:3px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center}.logos img{width:auto;height:auto;max-width:calc(100% - 28px);max-height:80px}
 .team{background:var(--panel)}.team .wrap{padding-block:clamp(48px,6vw,96px)}
 .team h2{font:600 clamp(28px,4vw,56px)/1.1 var(--en);margin-bottom:clamp(28px,4vw,56px)}
 .team article{display:grid;grid-template-columns:clamp(150px,24vw,310px) minmax(0,1fr);gap:clamp(20px,4vw,60px);padding-block:clamp(24px,3vw,44px);border-top:1px solid var(--line)}
@@ -195,7 +195,7 @@ dialog::backdrop{background:var(--ground)}.close{align-self:flex-end;min-height:
 .rows a{grid-template-columns:minmax(0,1fr)}.rows time{font-size:14px}
 .team article{grid-template-columns:minmax(0,1fr)}.face{width:min(62vw,280px)}
 .facts dl div{grid-template-columns:6.2em minmax(0,1fr)}.facts.wide-dt dl div{grid-template-columns:minmax(0,1fr);gap:2px}.top{gap:12px;padding-block:14px}.logo svg{height:21px}.lang>*{width:44px}
-.logos{grid-template-columns:1fr 1fr;align-items:center}.logos img{max-width:100%;max-height:84px}
+.logos{grid-template-columns:repeat(2,minmax(0,220px))}.logos li{height:84px}.logos img{max-height:60px}
 .wall{columns:2;column-gap:14px}.wall span{font-size:15px}.wall li{padding-bottom:24px}
 .joblist a{grid-template-columns:minmax(0,1fr)}
 .title h1{font-size:28px}.article .title h1{font-size:25px}.hero .title h1{font-size:min(36px,10.4vw)}.tone b{width:52px;height:52px;font-size:22px}.article .tone{display:none}
