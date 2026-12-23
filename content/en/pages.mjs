@@ -51,18 +51,18 @@ export const workstyle = {
   // 間違った説明は載せず、英語学習支援は項目名だけ、企業年金と食事補助は載せていない
   chapters: [
     ['1. To become a professional', [
-      ['w-shanai', '社内研修制度', 'You can attend in-house training sessions to improve your skills.', 'ja'],
+      ['ws-shanai', '社内研修制度', 'You can attend in-house training sessions to improve your skills.', 'ja'],
       ['w-shagai', '社外研修制度', 'You will be able to participate in external conferences and events to gain a wide range of knowledge necessary for your work.', 'ja'],
-      ['w-shikaku', '資格取得支援', 'The company will cover the cost of taking the exam in order to improve skills directly related to work and to support employees\' voluntary learning.', 'ja'],
+      ['ws-shikaku', '資格取得支援', 'The company will cover the cost of taking the exam in order to improve skills directly related to work and to support employees\' voluntary learning.', 'ja'],
       ['w-shoseki', 'Book purchase and loan', 'We provide assistance with purchasing books and loan books to help employees acquire the knowledge necessary for their work.'],
       ['w-kaigai', '海外研修派遣', 'This is a program that sends employees on overseas training to acquire the knowledge and connections necessary for their work.', 'ja'],
-      ['w-eigo', 'English language learning support system', ''],
+      ['ws-eigo', 'English language learning support system', ''],
     ]],
     ['2. To work efficiently in a way that suits you', [
-      ['w-style', 'Choosing a Work Style', 'At Eligitel Inc., we divide our work into specialist and planning/research roles, allowing employees to choose their preferred work style.'],
-      ['w-flex', 'Flexible working hours', 'A flexible work schedule has been implemented. This allows for flexible working hours so that daily life activities such as banking and government procedures do not interfere with work. (Planning and Research Position)'],
-      ['w-remote', 'Remote work', 'While we value face-to-face discussions between employees and the awareness and communication that comes from sharing the same space, we are also promoting efficiency by incorporating some teleworking. (Planning and Research Position)'],
-      ['w-jitan', 'Reduced working hours/part-time work', 'We have implemented time-limited working arrangements that allow employees to balance work with childcare or nursing care.'],
+      ['ws-style', 'Choosing a Work Style', 'At Eligitel Inc., we divide our work into specialist and planning/research roles, allowing employees to choose their preferred work style.'],
+      ['ws-flex', 'Flexible working hours', 'A flexible work schedule has been implemented. This allows for flexible working hours so that daily life activities such as banking and government procedures do not interfere with work. (Planning and Research Position)'],
+      ['ws-remote', 'Remote work', 'While we value face-to-face discussions between employees and the awareness and communication that comes from sharing the same space, we are also promoting efficiency by incorporating some teleworking. (Planning and Research Position)'],
+      ['ws-jitan', 'Reduced working hours/part-time work', 'We have implemented time-limited working arrangements that allow employees to balance work with childcare or nursing care.'],
     ]],
     ['3. To work with mutual respect', [
       ['w-diversity', 'Diversity', 'Eligitel Inc. has a large female workforce. We also have foreigners living overseas working in managerial positions. We believe that diversity in race, gender, language, and culture is key to building a strong team.'],
@@ -70,11 +70,11 @@ export const workstyle = {
       ['w-family', 'Eligitel Family Day', 'We hold "Eligitel Family Day," a workplace experience event for employees\' families. This event is designed to help the families who support our employees deepen their understanding of the company and their work.'],
     ]],
     ['4. Employee benefits', [
-      ['w-hoken', 'Complete social insurance', 'We provide health insurance, employee pension insurance, employment insurance, and workers\' compensation insurance.'],
+      ['ws-hoken', 'Complete social insurance', 'We provide health insurance, employee pension insurance, employment insurance, and workers\' compensation insurance.'],
       ['w-kyujitsu', 'Holiday', 'We are closed on weekends, public holidays, and the New Year holidays (December 30th to January 3rd).'],
       ['w-kinenbi', 'Anniversary leave', 'Eligitel employees are granted anniversary leave in addition to paid holidays. The most important anniversary is different for each employee. You can freely set and take anniversaries.'],
       ['w-iwakifc', 'Iwaki FC Support Subsidy', 'The company will cover the cost of tickets to support Iwaki FC, a team supported by Eligitel.'],
-      ['w-keicho', 'Congratulatory and condolence visits', 'When a family member experiences a happy or unfortunate event, you can receive a condolence payment or take time off work.'],
+      ['ws-keicho', 'Congratulatory and condolence visits', 'When a family member experiences a happy or unfortunate event, you can receive a condolence payment or take time off work.'],
     ]],
   ],
   back: 'Click here for the recruitment page',

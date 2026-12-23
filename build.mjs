@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, verify } from 'node:crypto';
-import { site, home, about, business, jobs, workstyle, blog, redirects } from './content/pages.mjs';
+import { site, home, about, business, jobs, workstyle, workAlt, blog, redirects } from './content/pages.mjs';
 import * as en from './content/en/pages.mjs';
 import { makeMd } from './cms/public/shared/md.js';
 import { approvalPath, approvalText } from './cms/public/shared/article.js';
@@ -246,7 +246,7 @@ allJobs.forEach(jobPage);
 /* ---------- 働く環境 ---------- */
 page({ ref: 'workstyle', title: '働き方・働く環境', body: ({ head }) => `${band(head, '7', workstyle.h1)}
 <main id="main"><section class="lead"><div class="pic">${img('site/w-team.jpg', 'オフィスに集まったEligitelのメンバーとこむぎ先輩', { eager: true })}</div><p class="wrap">${workstyle.lead.join('<br>')}</p></section>
-${workstyle.chapters.map(([h, items]) => `<section class="chapter wrap n${items.length}"><h2>${h}</h2><ul>${items.map(([i, t, p]) => `<li>${img(`site/${i}.jpg`, '')}<h3>${t}</h3><p>${p}</p></li>`).join('')}</ul></section>`).join('')}
+${workstyle.chapters.map(([h, items]) => `<section class="chapter wrap n${items.length}"><h2>${h}</h2><ul>${items.map(([i, t, p]) => `<li>${img(`site/${i}.jpg`, workAlt[i]?.[0])}<h3>${t}</h3><p>${p}</p></li>`).join('')}</ul></section>`).join('')}
 <p class="wrap back">${more('page', 'jobs', workstyle.back)}</p></main>` });
 
 /* ---------- ブログ ---------- */
@@ -297,7 +297,7 @@ lang = 'en';
 <ul class="joblist">${openJobs.map((j) => { const e = j.en || j; return `<li data-place="${esc(j.location)}"><a href="${at('jobs', j)}"><b${/^[\x20-\x7e]+$/.test(e.title) ? '' : ' lang="ja"'}>${esc(e.title)}</b><span>${esc(j.location)}</span><span>${esc(e.jobtype)}</span></a></li>`; }).join('')}</ul></section></main>` });
   page({ ref: 'en/workstyle', nav: 'workstyle', title: 'Working style', body: ({ head }) => `${band(head, '7', W.h1)}
 <main id="main"><section class="lead"><div class="pic">${img('site/w-team.jpg', 'Eligitel members gathered in the office with Komugi', { eager: true })}</div><p class="wrap">${W.lead.join('<br>')}</p></section>
-${W.chapters.map(([h, items]) => `<section class="chapter wrap n${items.length}"><h2>${h}</h2><ul>${items.map(([i, t, p, l]) => `<li>${img(`site/${i}.jpg`, '')}<h3${l ? ` lang="${l}"` : ''}>${t}</h3>${p ? `<p>${p}</p>` : ''}</li>`).join('')}</ul></section>`).join('')}
+${W.chapters.map(([h, items]) => `<section class="chapter wrap n${items.length}"><h2>${h}</h2><ul>${items.map(([i, t, p, l]) => `<li>${img(`site/${i}.jpg`, workAlt[i]?.[1])}<h3${l ? ` lang="${l}"` : ''}>${t}</h3>${p ? `<p>${p}</p>` : ''}</li>`).join('')}</ul></section>`).join('')}
 <p class="wrap back">${more('page', 'en/jobs', W.back)}</p></main>` });
   page({ ref: 'en/blog', nav: 'blog', title: 'Eligitel blog', body: ({ head }) => `${band(head, '5', G.h1, `<p>${G.lead.join('<br>')}</p>`)}
 <main id="main" class="wide"><ul class="wall">${posts.map(postCard).join('')}</ul></main>` });

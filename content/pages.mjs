@@ -80,23 +80,47 @@ export const jobs = {
   order: ['iwaki', '総合職｜事業企画-jp', 'policyresearcher', 'business-analyst'],
 };
 
+// 「働く環境」の写真の説明（日本語、英語）。ws- の10枚は、会社のブログとお知らせに載せた写真を切り出したもの
+export const workAlt = {
+  'ws-shanai': ['会議室で話を聞く社員', 'Employees listening in a meeting room'],
+  'w-shagai': ['会場でスライドを見ながら講演を聞く人たち', 'People listening to a talk at an external event'],
+  'ws-shikaku': ['記念の盾と祝儀袋', 'A commemorative crystal award and a gift envelope'],
+  'w-shoseki': ['棚に並んだ通信や法律の本', 'Books on telecommunications and law on a shelf'],
+  'w-kaigai': ['海外の会議室での会合', 'A meeting in a conference room overseas'],
+  'ws-eigo': ['画面に映る海外の社員とのウェブ会議', 'A web meeting with an overseas colleague on the screen'],
+  'ws-style': ['ソファと机が並ぶオフィスの共用スペース', 'Shared office space with sofas and desks'],
+  'ws-flex': ['夕方の川沿いを散歩するこむぎ先輩', 'Komugi on an evening walk by the river'],
+  'ws-remote': ['ノートパソコンに向かうこむぎ先輩', 'Komugi at a laptop'],
+  'ws-jitan': ['森の中で社員と子どもたちが過ごす様子', 'Employees and children spending time together in the woods'],
+  'w-diversity': ['屋外で話す社員', 'Employees talking outdoors'],
+  'w-ikuji': ['子どもと料理をする社員', 'An employee cooking with a child'],
+  'w-family': ['会社の電話を体験する子ども', 'A child trying out an office telephone'],
+  'ws-hoken': ['毛布の上で眠るこむぎ先輩', 'Komugi asleep on a blanket'],
+  'w-kyujitsu': ['海に浮かぶカヤックと緑の山', 'A kayak on the sea in front of green hills'],
+  'w-kinenbi': ['いちごのケーキ', 'A strawberry cake'],
+  'ws-dc': ['オフィスの窓から見える東京の街', 'View over Tokyo from the office window'],
+  'w-iwakifc': ['スタジアムでいわきFCを応援する様子', 'Supporting Iwaki FC at the stadium'],
+  'w-shokuji': ['焼肉を囲む食事会', 'A meal together around a grill'],
+  'ws-keicho': ['包まれた一輪のカーネーション', 'A single wrapped carnation'],
+};
+
 export const workstyle = {
   h1: 'Eligitel の 働き方・働く環境',
   lead: ['Eligitelは小さな会社であることを活かし、効率的に楽しく仕事ができる環境づくりをすすめています。', 'このページではEligitelの働く環境をご紹介します。'],
   chapters: [
     ['1．プロフェッショナルとなるために', [
-      ['w-shanai', '社内研修制度', 'スキルアップのために社内の勉強会に参加できます。'],
+      ['ws-shanai', '社内研修制度', 'スキルアップのために社内の勉強会に参加できます。'],
       ['w-shagai', '社外研修制度', '業務に必要な幅広い知見を得るため、社外のカンファレンスやイベントに参加することが可能です。'],
-      ['w-shikaku', '資格取得支援', 'スキルの向上、社員の自発的な学習の支援を目的として受験費用や合格時の祝い金を支給します。'],
+      ['ws-shikaku', '資格取得支援', 'スキルの向上、社員の自発的な学習の支援を目的として受験費用や合格時の祝い金を支給します。'],
       ['w-shoseki', '書籍購入・貸与', 'スキルアップのために書籍を購入・貸与します。'],
       ['w-kaigai', '海外研修派遣', '多様な文化や働き方、考え方を学ぶために海外研修へ派遣しています。'],
-      ['w-eigo', '英語学習支援制度', '英語力向上を目指す社員のために、会社が学習コースを用意しています。'],
+      ['ws-eigo', '英語学習支援制度', '英語力向上を目指す社員のために、会社が学習コースを用意しています。'],
     ]],
     ['2．自分らしく、効率的に働くために', [
-      ['w-style', 'ワークスタイルの選択', '株式会社Eligitelではスペシャリスト職と企画研究職に分け、ワークスタイルを選択できるようにしています。'],
-      ['w-flex', 'フレックスタイム制', 'フレックスタイム制が導入されています。銀行や役所の手続きなど日常の生活が勤務の妨げにならないようフレキシブルな勤務を実現します。（企画研究職）'],
-      ['w-remote', 'リモートワーク', '社員の対面による議論、同一空間の共有による気づきやコミュニケーションを大切にしつつも、リモートワークを取り入れています。（企画研究職）'],
-      ['w-jitan', '時短勤務・パートタイム勤務', '子育て・介護と仕事が両立できるように勤務時間の制限を行った勤務が可能です。'],
+      ['ws-style', 'ワークスタイルの選択', '株式会社Eligitelではスペシャリスト職と企画研究職に分け、ワークスタイルを選択できるようにしています。'],
+      ['ws-flex', 'フレックスタイム制', 'フレックスタイム制が導入されています。銀行や役所の手続きなど日常の生活が勤務の妨げにならないようフレキシブルな勤務を実現します。（企画研究職）'],
+      ['ws-remote', 'リモートワーク', '社員の対面による議論、同一空間の共有による気づきやコミュニケーションを大切にしつつも、リモートワークを取り入れています。（企画研究職）'],
+      ['ws-jitan', '時短勤務・パートタイム勤務', '子育て・介護と仕事が両立できるように勤務時間の制限を行った勤務が可能です。'],
     ]],
     ['3．互いを尊重しながら働くために', [
       ['w-diversity', 'ダイバシティ', 'Eligitelでは女性の方や海外に住む人、外国人が勤務しています。人種・性別・言語・文化が多様であることはチームを強くするキーであると考えています。'],
@@ -104,13 +128,13 @@ export const workstyle = {
       ['w-family', 'Eligitel ファミリーDAY', '社員の家族が参加する職場体験型イベント『EligitelファミリーDAY』を開催しています。社員を支えるご家族のみなさまが会社や仕事に理解を深めていただくためのイベントです。'],
     ]],
     ['4．福利厚生', [
-      ['w-hoken', '社会保険完備', '健康保険、厚生年金、雇用保険、労災保険を完備しています。'],
+      ['ws-hoken', '社会保険完備', '健康保険、厚生年金、雇用保険、労災保険を完備しています。'],
       ['w-kyujitsu', '休日', '土日祝日や年末年始休暇（12/30〜1/3）があります。有給休暇の連続取得を推奨しており、1ヶ月の連続取得も可能です。'],
       ['w-kinenbi', '記念日休暇', 'Eligitel社員は有給休暇とは別に、記念日休暇が付与されます。最も大切な記念日は社員それぞれに違うもの。記念日は各自が自由に設定します。'],
-      ['w-dc', '企業年金（DC）', '社員の皆さんが今だけでなく、将来も安心して自分らしく暮らせるよう、企業年金制度を導入しています。会社が将来のための原資を手厚く積み立て、日々の安心と豊かなセカンドライフをサポートします。'],
+      ['ws-dc', '企業年金（DC）', '社員の皆さんが今だけでなく、将来も安心して自分らしく暮らせるよう、企業年金制度を導入しています。会社が将来のための原資を手厚く積み立て、日々の安心と豊かなセカンドライフをサポートします。'],
       ['w-iwakifc', 'いわきFC応援補助', 'いわきFCの観戦チケット費用を会社が負担します。'],
       ['w-shokuji', '食事補助（社員懇親会）', '社員同士の食事費用を会社が負担します。'],
-      ['w-keicho', '慶弔見舞', 'ご家族に慶事や不幸があった際は、見舞金の支払いや、休暇を取得できます。'],
+      ['ws-keicho', '慶弔見舞', 'ご家族に慶事や不幸があった際は、見舞金の支払いや、休暇を取得できます。'],
     ]],
   ],
   back: '採用ページへ戻る',
