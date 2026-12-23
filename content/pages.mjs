@@ -26,9 +26,9 @@ export const about = {
   ],
   logos: [
     ['about-iso', 'ISO 27001:2022 認証取得（Intertek、UKAS）'],
-    ['about-jaipa', 'JAIPA'],
+    ['about-jaipa', 'JAIPA', 'png'],
     ['about-jusa', 'JUSA 一般社団法人日本ユニファイド通信事業者協会', 'png'],
-    ['about-iwakifc', 'IWAKI FC Support partner'],
+    ['about-iwakifc', 'IWAKI FC Support partner', 'png'],
   ],
   team: [
     { img: 'p-yasurikawa', role: '代表取締役 | CEO | Founder', name: '安力川幸司', body: ['20年以上の通信業界での幅広い経験。大手通信事業者の渉外部門にて通信事業法を始めとした規制・政策渉外、事業者間協議、紛争対応などに従事したあと、米国ハイテク企業と通信サービスプロダクトの日本市場参入の事業アライアンスを実現。Twilio Inc.においてアジア太平洋地域の責任者を務め、各地でのネットワークサービスを推進。2023年4月にEligitelを創業。', '[社外活動]\n・一般社団法人日本インターネットプロバイダー協会（JAIPA） モバイル部会副部会長\n・一般社団法人日本ユニファイド通信事業者協会（JUSA） 副会長・専務理事\n・電話事業者認証機構（ETOC） 運営委員、審査委員', '技術士（情報工学部門・電気電子部門）'] },
