@@ -73,7 +73,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .ls{top:12px;transform:scale(.75);transform-origin:0 0;text-shadow:0 0 8px var(--ground),0 0 5px var(--ground),0 0 3px var(--ground)}.lf{left:0;top:0;transform-origin:0 0}
 .intro,.work{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch}
 .pic{overflow:hidden}.pic img{width:100%;height:100%;object-fit:cover}
-.intro .pic{max-height:660px}.intro.solo{grid-template-columns:minmax(0,1fr)}.intro.solo .txt{padding-left:var(--g);max-width:900px}
+.intro .pic{max-height:660px}.intro.solo{grid-template-columns:minmax(0,1fr)}.intro.solo .txt{padding-left:var(--g)}.intro.solo .txt p{max-width:40em}
 .intro .txt,.work .txt{padding:clamp(48px,7vw,120px) var(--g) clamp(48px,7vw,120px) clamp(28px,5vw,84px);align-self:center;display:grid;gap:26px;justify-items:start}
 .intro .txt p{font-size:clamp(17px,1.35vw,20px);line-height:2}
 .vision h2,.recruit h2{font-size:clamp(25px,3vw,42px);line-height:1.45}
