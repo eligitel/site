@@ -154,9 +154,9 @@
       k.addEventListener('focus', () => { if (k.matches(':focus-visible')) lit(true); }); k.addEventListener('blur', () => lit(false));
       k.addEventListener('keydown', (e) => { const m = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, 15], ArrowDown: [0, -15] }[e.key]; if (m) { e.preventDefault(); put(i, P[i].f + m[0], P[i].a + m[1]); } });
     });
-    // 端末の文字拡大で式が大きくなりすぎたら、元の大きさの1.25倍までに抑え、欄の幅にも収める
+    // 端末の文字拡大で式が大きくなりすぎたら、元の大きさの1.25倍までに抑え、欄の幅にも収める。狭い画面では、青い線が山へ上がり始める手前（幅の6割）までに収める
     const eqs = [...document.querySelectorAll('.tex')];
-    const size = () => { const max = Math.min(18.75, ...eqs.map((e) => (W - 2 * edge) / HALF / parseFloat(e.style.width))); eqs.forEach((e) => { e.style.fontSize = ''; const now = e.offsetWidth / parseFloat(e.style.width); if (now > max) e.style.fontSize = (15 * max / now).toFixed(2) + 'px'; }); };
+    const size = () => { const max = Math.min(18.75, ...eqs.map((e) => ((W < 760 && e.closest('.now') ? 0.605 * W - 3 : W - edge) - edge) / HALF / parseFloat(e.style.width))); eqs.forEach((e) => { e.style.fontSize = ''; const now = e.offsetWidth / parseFloat(e.style.width); if (now > max) e.style.fontSize = (15 * max / now).toFixed(2) + 'px'; }); };
     const fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(r.width < 760 ? 3 : 2, devicePixelRatio || 1); W = r.width; H = r.height; edge = sum.offsetLeft; size(); { const [def, two] = ['.tex', '.now .tex'].map((q) => sum.querySelector(q)), m = (e) => HALF * e.offsetWidth / parseFloat(e.style.width), k = m(def), n = m(two), y = sum.offsetTop, z = y + sum.offsetHeight * HALF, w = z - 4.13 * n; rows = [{ r: edge + 9.42 * k, t: y, b: y + 2.43 * k }, { r: edge + 16.45 * n, t: w, b: w + 1.2 * n }, { r: edge + 20.57 * n, t: w + 1.5 * n, b: z }]; } cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0); lay(); if (still.matches) rest(); else draw(); go(); };
     dial('1'); new ResizeObserver(fit).observe(cv); document.fonts?.ready.then(draw);
     new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (seen) go(); }).observe(cv);

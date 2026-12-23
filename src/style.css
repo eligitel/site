@@ -199,7 +199,7 @@ dialog::backdrop{background:var(--ground)}.close{align-self:flex-end;min-height:
 .wall{columns:2;column-gap:14px}.wall span{font-size:15px}.wall li{padding-bottom:24px}
 .joblist a{grid-template-columns:minmax(0,1fr)}
 .title h1{font-size:28px}.article .title h1{font-size:25px}.hero .title h1{font-size:min(36px,10.4vw)}.tone b{width:52px;height:52px;font-size:22px}.article .tone{display:none}
-.hero .scope{height:178px}
+.hero .scope{height:178px}.ls{top:4px;gap:3px}
 .pager{grid-template-columns:minmax(0,1fr)}.pager>:last-child{text-align:left}.pager .up{order:1;padding:0}
 .foot .who{order:1}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}@view-transition{navigation:none}}
