@@ -4,6 +4,7 @@ import { files, paths, key, mark, photoPath, approvalPath, approvalText } from '
 import * as auth from './auth.js';
 import { send } from './mail.js';
 import { setup } from './setup.js';
+import { keyed, github, made } from './keys.js';
 import { blob, commit, picture } from './github.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
@@ -155,7 +156,7 @@ async function api(req, env, path) {
   if (p === 'POST /api/code') return auth.code(req, env, await body());
   if (p === 'POST /api/resend') return auth.resend(req, env);
   if (p === 'POST /api/logout') return auth.logout(req, env);
-  const u = await auth.who(req, env); if (!u) throw new Oops(401, 'ログインしてください', { login: true });
+  const u = await auth.who(req, env); if (!u) throw new Oops(401, 'ログインしてください', { login: true }); env = await keyed(env);
   const ok = async (x) => ({ json: await x });
   if (p === 'GET /api/me') return { json: { me: u, site: env.SITE_ORIGIN } };
   if (p === 'GET /api/articles') return ok(list(env));
@@ -180,6 +181,8 @@ export default {
       if (pathname === '/auth/mail' && req.method === 'GET') return await auth.start(req, env, true);
       if (pathname === '/auth/callback' && req.method === 'GET') return await auth.callback(req, env);
       if (pathname === '/setup' && req.method === 'GET') { const s = await setup(env); return new Response(s, { headers: { ...HEAD, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...(/^\d+$/.test(s) ? { Refresh: '1' } : {}) } }); }
+      if (pathname === '/setup/github' && req.method === 'GET') { const u = await auth.who(req, env); if (!u) return new Response(null, { status: 302, headers: { Location: `${env.ORIGIN}/` } }); boss(u); return await github(env); }
+      if (pathname === '/setup/github/done' && req.method === 'GET') return await made(req, env);
       if (pathname.startsWith('/api/')) {
         const r = await api(req, env, pathname); if (r instanceof Response) return r;
         const h = new Headers({ ...HEAD, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); for (const c of r.cookies || []) h.append('Set-Cookie', c);

@@ -18,7 +18,7 @@ export function mime({ from, to, subject, text }) {
 }
 export const forget = () => { cached = { token: '', until: 0 }; };
 export async function send(env, to, subject, text) {
-  const go = async () => fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: `Bearer ${await token(env)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: b64url(utf8(mime({ from: env.MAIL_FROM, to, subject, text }))) }) });
+  const go = async () => fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: `Bearer ${await token(env)}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: b64url(utf8(mime({ from: env.MAIL_FROM || env.MAIL_ACCOUNT, to, subject, text }))) }) });
   let r = await go(); if (r.status === 401) { cached.until = 0; r = await go(); }
   if (!r.ok) throw new Error(`mail send ${r.status}`);
 }

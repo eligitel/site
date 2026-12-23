@@ -23,6 +23,9 @@ export async function world({ seed = false, mail = true, blank = false, env = {}
   const github = async (req, u) => {
     const auth = (req.headers.get('Authorization') || '').replace('Bearer ', ''), p = u.pathname; if (w.fail.github) return json({ message: 'down' }, 503); if (!req.headers.get('User-Agent')) return json({}, 403);
     if (p === '/app/installations/77/access_tokens') { const [h, b, s] = auth.split('.'); if (!crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(s, 'base64url'))) return json({ message: 'bad jwt' }, 401); const c = JSON.parse(Buffer.from(b, 'base64url')); if (c.iss !== '123' || c.exp - c.iat > 660) return json({}, 401); w.scope = await req.json(); return json({ token: 'ghs_x', expires_at: new Date(Date.now() + 36e5).toISOString() }, 201); }
+    const signed = () => { const [h, b, g] = auth.split('.'); return g && crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(g, 'base64url')) && JSON.parse(Buffer.from(b, 'base64url')).iss === '123'; };
+    if (p === '/app-manifests/abc123/conversions' && !w.used) { w.used = true; return json({ id: 123, slug: 'eligitel-cms-x', pem: privateKey }, 201); }
+    if (p === '/repos/eligitel/site/installation') return !signed() ? json({}, 401) : w.installed ? json({ id: 77, repository_selection: 'selected', permissions: { contents: 'write', metadata: 'read' }, ...w.installed }) : json({}, 404);
     if (auth !== 'ghs_x' || !p.startsWith('/repos/eligitel/site/')) return json({}, 401); const q = p.slice(21), body = req.method === 'GET' ? null : await req.json(); w.calls.push(`${req.method} ${q}`);
     if (q === 'git/ref/heads/main') return json({ object: { sha: git.ref } });
     if (q.startsWith('git/commits/')) return json({ tree: { sha: git.commits.get(q.slice(12)).tree } });

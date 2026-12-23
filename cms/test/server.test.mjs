@@ -114,3 +114,18 @@ test('空のデータベースに、表、今の記事、使う人が入る。�
   } finally { await x.end(); }
   const z = await world({ blank: true }); try { const b = z.browser(); let s; do s = await (await b.fetch('/setup')).text(); while (/^\d+$/.test(s)); assert.equal(s, 'FIRST_USERS', '承認する人がいないうちは終わらない'); } finally { await z.end(); }
 });
+test('GitHubとつなぐ：承認する人だけが始められ、鍵は暗号で残り、範囲が広いアプリは断る。つないだあとは公開でき、サイトの組み立ても通る', async () => {
+  const x = await world({ seed: true, env: { GH_APP_ID: '', GH_PRIVATE_KEY: '', GH_INSTALLATION_ID: '', APPROVE_KEY: '' } }); try {
+    const start = '/setup/github'; assert.equal((await x.browser().fetch(start)).status, 302); assert.equal((await (await x.as(C)).fetch(start)).status, 403);
+    const b = await x.as(A), r = await b.fetch(start), h = await r.text(); assert.match(r.headers.get('Content-Security-Policy'), /form-action https:\/\/github\.com;/);
+    const un = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)), m = JSON.parse(un(/name="manifest" value="([^"]*)"/.exec(h)[1])), st = decodeURIComponent(/state=([^"]+)"/.exec(h)[1]); assert.deepEqual(m.default_permissions, { contents: 'write' }); assert.equal(m.public, false); assert.equal(m.hook_attributes.active, false);
+    for (const q of ['code=abc123', 'code=abc123&state=x', `code=abc123&state=1.${st.split('.')[1]}`, `code=../x&state=${st}`]) assert.equal((await x.browser().fetch(`/setup/github/done?${q}`)).status, 403, q);
+    const d = await x.browser().fetch(`/setup/github/done?code=abc123&state=${st}`); assert.equal(d.status, 200); assert.ok((await d.text()).includes('eligitel-cms-x')); assert.notEqual((await x.browser().fetch(`/setup/github/done?code=abc123&state=${st}`)).status, 200);
+    assert.ok((await (await b.fetch(start)).text()).includes('installations/new')); for (const i of [{ repository_selection: 'all' }, { permissions: { contents: 'write', metadata: 'read', issues: 'write' } }]) { x.installed = i; assert.equal((await b.fetch(start)).status, 409); }
+    x.installed = {}; const n = x.git.log.length; assert.ok((await (await b.fetch(start)).text()).includes('つながりました')); await b.fetch(start); assert.equal(x.git.log.length, n + 1, '鍵を置くのは1回だけ'); assert.match(x.git.read('approvals/key.pub').toString(), /^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=]+\n-----END PUBLIC KEY-----\n$/);
+    const s = JSON.stringify((await x.db.prepare('SELECT * FROM settings').all()).results); assert.ok(!/PRIVATE|MII|eligitel-cms-x/.test(s), '鍵をそのまま残さない');
+    const W1 = await x.as(W), K = await x.as(C), go = async (u, id, name) => { const rev = (await u.api('GET', `articles/${id}`)).article.rev, z = await u.api('POST', `articles/${id}/step`, { name, rev }); assert.equal(z.status, 200, JSON.stringify(z)); }, w2 = async (u, id, change) => u.api('PUT', `articles/${id}`, { rev: (await u.api('GET', `articles/${id}`)).article.rev, change });
+    const { article: { id } } = await W1.api('POST', 'articles', { kind: 'news' }); await w2(W1, id, { date: '2026-12-25', ja: { title: '鍵の試し', body: '本文です。' } }); await go(W1, id, 'submit'); await w2(K, id, { en: { title: 'Key', body: 'Body.' }, enOk: true }); await go(K, id, 'ask'); await go(b, id, 'publish');
+    assert.ok(fs.existsSync(path.join(x.deploy(), 'news/20261225/index.html')));
+  } finally { await x.end(); }
+});

@@ -28,8 +28,8 @@
   /* お問い合わせは見本。どこにも送らない */
   document.getElementById('contact-form')?.addEventListener('submit', (e) => { e.preventDefault(); const m = document.getElementById('c-msg'); m.textContent = m.dataset.msg; });
 
-  /* 各ページの図の周波数。アプリの中の表示では文字だけ拡大されることがあり、トップの図の字（描いた絵なので拡大されない）と大きさがずれるので、8pxに戻す */
-  for (const e of document.querySelectorAll('.hz')) { const h = e.getBoundingClientRect().height; if (h > 8.1) e.style.fontSize = (64 / h).toFixed(2) + 'px'; }
+  /* 各ページの図の周波数。アプリの中の表示では文字だけ拡大されることがあり、トップの図の字（描いた絵なので拡大されない）と大きさがずれるので、12pxに戻す */
+  for (const e of document.querySelectorAll('.hz')) { const h = e.getBoundingClientRect().height; if (h > 12.1) e.style.fontSize = (144 / h).toFixed(2) + 'px'; }
 
   /* ホームの図。減衰するプッシュ音 f(t) と、そのラプラス変換の大きさ |F(s)| を、同じ式から描く。
        f(t) = Σ e^(-a t) sin ωt      F(s) = Σ ω / ((s + a)² + ω²)
@@ -45,7 +45,7 @@
     const P = [{ f: 697, a: 60, tf: 697, ta: NEAR }, { f: 1209, a: 60, tf: 1209, ta: NEAR }]; // 極は s = -a ± jf
     let W = 0, H = 0, edge = 0, raf = 0, last = 0, seen = true, hold = 0, held = -1, hot = -1, yaw = 0, tyaw = 0, clock = 0, far = false, cur = 0; const trail = [];
     const sum = tag.parentNode.querySelector('.ls'); let rows = []; const side = [], glow = [1, 1]; // 左上の式の、行ごとの右端と上下
-    const HALF = 0.5; // 式は組んだ大きさの半分で見せる（style.css の .ls と同じ値）
+    const HALF = 0.75; // 式は組んだ大きさの4分の3で見せる（style.css の .ls と同じ値）
     const ORDER = '1590#73*8264';
     const mag = (s, f) => { // |F(s + jf)|
       let re = 0, im = 0;
@@ -120,13 +120,13 @@
       trail.forEach((p, i) => { c.strokeStyle = `rgba(87,153,213,${0.1 + 0.07 * i})`; line(p); });
       c.strokeStyle = '#fff'; c.lineWidth = 2.5; line(cur4);
       // 周波数。山の先のすぐ左に細字で添え、山と一緒に動く。左上の式や隣の山にかかるときだけ、先の右側へ回す（回った瞬間は薄くして、ゆっくり出す）
-      c.font = '300 8px Sofia, sans-serif'; c.textAlign = 'left';
-      const [a, b] = P.map((p, i) => { const d = Math.min(1, p.a / SMAX), t = Math.round(p.f) + ' Hz'; return { i, t, w: c.measureText(t).width, tip: px(p.f, d), y: py(1, d) + 10 }; }).sort((m, n) => m.tip - n.tip);
-      a.x = a.tip - 9 - a.w; b.x = b.tip - 9 - b.w; a.r = b.r = false;
-      const hit = (m) => rows.reduce((r, q) => (m.y > q.t && m.y - 6 < q.b && m.x < q.r + 4 && m.x + m.w > edge - 4 ? Math.max(r, q.r + 4) : r), 0), right = (m) => { const x = m.x; m.x = m.tip + 9; const n = Math.max(m.x, hit(m)); m.x = x; return n; };
-      if (hit(a)) { const x = right(a); if (x + a.w < b.tip - 5) { a.x = x; a.r = true; } }
+      c.font = '300 12px Sofia, sans-serif'; c.textAlign = 'left';
+      const [a, b] = P.map((p, i) => { const d = Math.min(1, p.a / SMAX), t = Math.round(p.f) + ' Hz'; return { i, t, w: c.measureText(t).width, tip: px(p.f, d), y: py(1, d) + 13 }; }).sort((m, n) => m.tip - n.tip);
+      a.x = a.tip - 9 - a.w; b.x = b.tip - 9 - b.w; a.r = b.r = a.off = false;
+      const hit = (m) => rows.reduce((r, q) => (m.y > q.t && m.y - 9 < q.b && m.x < q.r + 4 && m.x + m.w > edge - 4 ? Math.max(r, q.r + 4) : r), 0), right = (m) => { const x = m.x; m.x = m.tip + 9; const n = Math.max(m.x, hit(m)); m.x = x; return n; };
+      if (hit(a)) { const x = right(a); if (x + a.w < b.tip - 5) { a.x = x; a.r = true; } else a.off = true; } // 狭い画面で置き場所がないあいだは、式に重ねずに消しておく
       if (b.x < (a.r ? a.x + a.w + 5 : a.tip + 6) || hit(b)) { b.x = Math.min(right(b), W - 4 - b.w); b.r = true; }
-      for (const m of [a, b]) { m.x = Math.max(4, m.x); if (side[m.i] !== m.r) { if (side[m.i] !== undefined && !still.matches) glow[m.i] = 0; side[m.i] = m.r; } glow[m.i] = Math.min(1, glow[m.i] + 0.06); c.globalAlpha = glow[m.i]; c.fillStyle = m.i === hot ? '#fff' : '#9ccbff'; c.fillText(m.t, m.x, m.y); } c.globalAlpha = 1;
+      for (const m of [a, b]) { m.x = Math.max(4, m.x); if (side[m.i] !== m.r) { if (side[m.i] !== undefined && !still.matches) glow[m.i] = 0; side[m.i] = m.r; } glow[m.i] = m.off ? Math.max(0, glow[m.i] - 0.12) : Math.min(1, glow[m.i] + 0.06); c.globalAlpha = glow[m.i]; c.fillStyle = m.i === hot ? '#fff' : '#9ccbff'; c.fillText(m.t, m.x, m.y); } c.globalAlpha = 1;
       knob.forEach((k, i) => { const d = Math.min(1, P[i].a / SMAX); k.style.transform = `translate(${px(P[i].f, d).toFixed(1)}px,${(py(1, d) + 10).toFixed(1)}px)`; });
       for (const [e, k, i] of read) { const v = (2 * Math.PI * (k === 'a' ? P[i].a : P[i].f) / 1000).toFixed(2); if (e.textContent !== v) e.textContent = v; } // 式の数字は図と同じ値から。いつも「1桁.2桁」なので式の幅は変わらない
     };
@@ -156,7 +156,7 @@
     });
     // 端末の文字拡大で式が大きくなりすぎたら、元の大きさの1.25倍までに抑え、欄の幅にも収める
     const eqs = [...document.querySelectorAll('.tex')];
-    const size = () => { const max = Math.min(18.75, ...eqs.map((e) => (W - 2 * edge) / parseFloat(e.style.width))); eqs.forEach((e) => { e.style.fontSize = ''; const now = e.offsetWidth / parseFloat(e.style.width); if (now > max) e.style.fontSize = (15 * max / now).toFixed(2) + 'px'; }); };
+    const size = () => { const max = Math.min(18.75, ...eqs.map((e) => (W - 2 * edge) / HALF / parseFloat(e.style.width))); eqs.forEach((e) => { e.style.fontSize = ''; const now = e.offsetWidth / parseFloat(e.style.width); if (now > max) e.style.fontSize = (15 * max / now).toFixed(2) + 'px'; }); };
     const fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(r.width < 760 ? 3 : 2, devicePixelRatio || 1); W = r.width; H = r.height; edge = sum.offsetLeft; size(); { const [def, two] = ['.tex', '.now .tex'].map((q) => sum.querySelector(q)), m = (e) => HALF * e.offsetWidth / parseFloat(e.style.width), k = m(def), n = m(two), y = sum.offsetTop, z = y + sum.offsetHeight * HALF, w = z - 4.13 * n; rows = [{ r: edge + 9.42 * k, t: y, b: y + 2.43 * k }, { r: edge + 16.45 * n, t: w, b: w + 1.2 * n }, { r: edge + 20.57 * n, t: w + 1.5 * n, b: z }]; } cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0); lay(); if (still.matches) rest(); else draw(); go(); };
     dial('1'); new ResizeObserver(fit).observe(cv); document.fonts?.ready.then(draw);
     new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (seen) go(); }).observe(cv);
