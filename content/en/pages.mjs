@@ -51,11 +51,11 @@ export const workstyle = {
   // 間違った説明は載せず、英語学習支援は項目名だけ、企業年金と食事補助は載せていない
   chapters: [
     ['1. To become a professional', [
-      ['ws-shanai', '社内研修制度', 'You can attend in-house training sessions to improve your skills.', 'ja'],
-      ['w-shagai', '社外研修制度', 'You will be able to participate in external conferences and events to gain a wide range of knowledge necessary for your work.', 'ja'],
-      ['ws-shikaku', '資格取得支援', 'The company will cover the cost of taking the exam in order to improve skills directly related to work and to support employees\' voluntary learning.', 'ja'],
+      ['ws-shanai', 'In-house training', 'You can attend in-house training sessions to improve your skills.'],
+      ['w-shagai', 'External training', 'You will be able to participate in external conferences and events to gain a wide range of knowledge necessary for your work.'],
+      ['ws-shikaku', 'Support for professional certifications', 'The company will cover the cost of taking the exam in order to improve skills directly related to work and to support employees\' voluntary learning.'],
       ['w-shoseki', 'Book purchase and loan', 'We provide assistance with purchasing books and loan books to help employees acquire the knowledge necessary for their work.'],
-      ['w-kaigai', '海外研修派遣', 'This is a program that sends employees on overseas training to acquire the knowledge and connections necessary for their work.', 'ja'],
+      ['w-kaigai', 'Overseas training', 'This is a program that sends employees on overseas training to acquire the knowledge and connections necessary for their work.'],
       ['ws-eigo', 'English language learning support system', ''],
     ]],
     ['2. To work efficiently in a way that suits you', [

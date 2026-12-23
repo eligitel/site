@@ -6,7 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
-  "d1_databases": [{ "binding": "DB", "database_name": "eligitel-cms", "database_id": "作成したあとに入れる" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "eligitel-cms", "database_id": "1eef0540-2524-49bb-9edb-718e37c7daea" }],
   "observability": { "enabled": true },
   "vars": {
     "ORIGIN": "https://eligitel-cms.sota-230.workers.dev",

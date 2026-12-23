@@ -77,7 +77,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .intro .txt,.work .txt{padding:clamp(48px,7vw,120px) var(--g) clamp(48px,7vw,120px) clamp(28px,5vw,84px);align-self:center;display:grid;gap:26px;justify-items:start}
 .intro .txt p{font-size:clamp(17px,1.35vw,20px);line-height:2}
 .vision h2,.recruit h2{font-size:clamp(25px,3vw,42px);line-height:1.45}
-.more{white-space:nowrap;display:inline-flex;align-items:center;gap:16px;font-weight:700;text-decoration:none;min-height:44px;border-bottom:2px solid currentColor}
+.more{white-space:nowrap;display:inline-flex;align-items:center;gap:min(16px,2.4vw);font-weight:700;text-decoration:none;min-height:44px;border-bottom:2px solid currentColor}
 .more svg{width:40px;height:12px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .25s}.more:hover svg{transform:translateX(8px)}
 .services{padding-block:clamp(56px,8vw,120px)}
 .services h2,.latest h2,.life h2{font-size:clamp(20px,1.7vw,24px)}
