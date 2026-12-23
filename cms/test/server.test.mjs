@@ -55,7 +55,16 @@ test('下書きから公開まで。承認で日英のファイルが1つの変�
   const h = fs.readFileSync(path.join(out, 'news/20261224/index.html'), 'utf8'), e = fs.readFileSync(path.join(out, 'en/news/20261224/index.html'), 'utf8'); assert.ok(h.includes('通しの記事') && h.includes('写真の説明')); assert.ok(e.includes('Body.<br>') && e.includes('hreflang="ja"')); assert.ok(fs.existsSync(path.join(out, `images/news/20261224-${pid}.jpg`)));
   assert.ok(fs.readFileSync(path.join(out, 'news/index.html'), 'utf8').includes('通しの記事'));
   // 取り下げると、文も写真もサイトから消える
-  await good(boss, id, 'remove'); const o2 = w.deploy(); assert.ok(!fs.existsSync(path.join(o2, 'news/20261224'))); assert.ok(!fs.existsSync(path.join(o2, `images/news/20261224-${pid}.jpg`))); assert.deepEqual((await boss.api('POST', 'look')).waiting, []);
+  await good(boss, id, 'remove'); assert.equal(w.git.read(`static/images/news/20261224-${pid}.jpg`), undefined, '写真もリポジトリに残さない'); const o2 = w.deploy(); assert.ok(!fs.existsSync(path.join(o2, 'news/20261224'))); assert.ok(!fs.existsSync(path.join(o2, `images/news/20261224-${pid}.jpg`))); assert.deepEqual((await boss.api('POST', 'look')).waiting, []);
+  // もう一度公開すると写真も戻り、写真を替えると前の写真は残らない
+  const P = (x) => w.git.read(`static/images/news/20261224-${x}.jpg`); await good(chk, id, 'revise'); await good(chk, id, 'ask'); await good(boss, id, 'publish'); assert.ok(P(pid)); w.deploy();
+  await good(chk, id, 'revise'); const p2 = (await chk.api('POST', `articles/${id}/photos`, jpeg())).photo.id; await put(chk, id, { photos: [{ id: p2, ja: '別の写真', en: 'Other' }], enOk: true }); await good(chk, id, 'ask'); assert.ok(P(pid), '承認までは今の写真のまま'); await boss.api('POST', `photos/${p2}/push`); await good(boss, id, 'publish'); assert.ok(P(p2)); assert.equal(P(pid), undefined); w.deploy();
+});
+test('承認する人も書ける。確認と英訳を通らないと、自分の記事でも承認できない', async () => {
+  assert.equal((await boss.api('POST', 'articles', { kind: 'job' })).status, 403); const { article: { id } } = await boss.api('POST', 'articles', { kind: 'post' }); await put(boss, id, { date: '2026-12-25', ja: { title: '社長の記事', body: '本文です。' }, en: { title: 'X' }, enOk: true }); assert.equal((await get(boss, id)).article.en.title, '');
+  assert.equal((await desk.api('PUT', `articles/${id}`, { rev: await rev(desk, id), change: { ja: { title: 'y' } } })).status, 403); for (const n of ['publish', 'ask']) assert.equal((await step(boss, id, n)).status, 403, n);
+  await good(boss, id, 'submit'); assert.equal(w.mails.at(-1).to, C); for (const n of ['publish', 'ask']) assert.equal((await step(boss, id, n)).status, 403, n); await good(chk, id, 'back', { note: '日付を' }); assert.equal(w.mails.at(-1).to, A); assert.equal((await get(boss, id)).article.state, 'draft'); await good(boss, id, 'submit'); await good(boss, id, 'recall'); await good(boss, id, 'submit');
+  await put(chk, id, { en: { title: 'By the president', body: 'Body.' }, enOk: true }); await good(chk, id, 'ask'); await good(boss, id, 'publish'); w.deploy(); await good(boss, id, 'revise'); assert.equal((await step(boss, id, 'publish')).status, 403, '直したときも確認を通る'); await good(boss, id, 'discard');
 });
 test('承認の記録がない記事、承認のあとに書き換えた記事や写真があると、サイトの組み立てが止まる', async () => {
   const keep = w.git.ref, no = (m) => assert.throws(() => w.deploy(), (e) => String(e.stderr).includes(m), m), ref = () => { w.git.ref = keep; };
@@ -75,6 +84,10 @@ test('前のサイトから移した記事を直して公開できる。アド�
   await good(desk, id, 'submit'); assert.deepEqual((await step(chk, id, 'ask')).list.map((x) => x[0]), ['en-ok']); await put(chk, id, { enOk: true }); await good(chk, id, 'ask'); await good(boss, id, 'publish'); assert.ok(w.git.read('content/news/20261001.md').toString().includes('title: 直した題名'));
   const v = (await get(boss, id)).versions; assert.equal(v.length, 1); assert.deepEqual((await get(desk, id)).versions, []); assert.equal((await step(chk, id, 'restore', { version: v[0].id })).status, 403); await good(boss, id, 'restore', { version: v[0].id });
   const x = await get(boss, id); assert.equal(x.article.ja.title, a0.ja.title); assert.equal(x.versions[0].title, '直した題名'); const out = w.deploy(); assert.ok(fs.readFileSync(path.join(out, 'news/20261001/index.html'), 'utf8').includes('〒')); assert.deepEqual((await boss.api('POST', 'look')).waiting, []);
+});
+test('前のサイトから移した写真は、直して公開しても、取り下げても、そのまま残る', async () => {
+  const id = 'news20240408', P = [1, 2, 3].map((n) => `static/images/news/20240408-${n}.jpg`); assert.ok(P.every((p) => w.git.read(p))); await good(desk, id, 'revise'); await put(desk, id, { ja: { title: '直した題名' } }); await good(desk, id, 'submit'); await put(chk, id, { enOk: true }); await good(chk, id, 'ask'); await good(boss, id, 'publish');
+  const h = fs.readFileSync(path.join(w.deploy(), 'news/20240408/index.html'), 'utf8'); for (const p of P) { assert.ok(w.git.read(p)); assert.ok(h.includes(p.replace('static/', ''))); } await good(boss, id, 'remove'); assert.ok(P.every((p) => w.git.read(p))); w.deploy();
 });
 test('日常は、題名と写真だけでも公開できる。日本語に本文があれば、英語にも要る', async () => {
   const id = await draft('post', '写真だけ'); await put(desk, id, { ja: { body: '' } }); assert.deepEqual((await step(desk, id, 'submit')).list.map((x) => x[0]), ['ja-body'], '写真もないとき');
