@@ -66,6 +66,7 @@ export function can(u, a, act) {
     case 'remove': return !!a.live && r === 'approver'; // 直している途中でも、出ている記事はすぐ止められる
     case 'restore': return s === 'live' && r === 'approver';
     case 'discard': return s === 'draft' && mine;
+    case 'erase': return s === 'off' && !a.live && r === 'approver'; // 取り下げた記事だけを、一覧からも消す
     default: return false;
   }
 }
@@ -122,6 +123,7 @@ export function act(a0, u, name, { rev, note = '', at, version } = {}) {
     case 'revise': a.state = 'draft'; a.owner = u.role; a.back = null; did = '直し始めた'; break;
     case 'remove': archive = a.live; a.live = null; if (a.state === 'live') a.state = 'off'; site = 'drop'; did = '取り下げた'; break;
     case 'restore': if (!version) fail('前の内容が見つかりません', [], 404); archive = a.live; a.live = { ...copy(version), by: who, at }; refill(a, version); site = 'put'; did = '前の内容に戻した'; break;
+    case 'erase': return { a: null, did: '取り下げた記事を消した' };
     case 'discard': { const v = a.live || version; if (!v) return { a: null, did: '下書きを消した' }; refill(a, v); a.state = a.live ? 'live' : 'off'; did = '直すのをやめた'; break; }
   }
   return { a, did, note: why, archive, site };
