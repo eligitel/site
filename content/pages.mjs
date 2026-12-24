@@ -2,7 +2,7 @@
 export const site = {
   name: '株式会社Eligitel',
   title: '株式会社Eligitel | 電気通信事業に特化したコンサルティング',
-  url: 'https://www.eligitel.com',
+  url: 'https://eligitel.com', // 正式アドレスは www なし（こうじさん 2026-12-24）。www は Cloudflare で転送する
   linkedin: 'https://www.linkedin.com/company/eligitel/',
   copyright: 'Copyright(C) 2026 Eligitel Inc. All Rights Reserved.',
 };
