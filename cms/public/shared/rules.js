@@ -5,11 +5,23 @@
 export const KINDS = { news: 'お知らせ', post: 'Eligitelの日常', job: '採用' };
 export const STATES = { draft: '下書き', check: '確認待ち', approve: '承認待ち', live: '公開中', off: '取り下げ' };
 export const ROLES = { writer: '下書きを書く', checker: '確認と英訳', approver: '承認して公開' };
-export const JOB = [['place', '勤務地（市区町村まで）'], ['type', '雇用形態'], ['pay', '給与']];
-export const MAX = { title: 200, sub: 200, place: 100, type: 100, pay: 200, body: 30000, photo: 300, note: 1000, photos: 20 };
+// 求人の条件。ここから、ページに出る文と、Googleしごと検索向けの求人データの両方を作る（同じものから作るので、食い違わない）
+export const JOB = [['place', '勤務地'], ['type', '雇用形態'], ['pay', '給与']];
+export const EMPLOY = { FULL_TIME: ['正社員', 'Full Time'], PART_TIME: ['パート・アルバイト', 'Part Time'], TEMPORARY: ['契約社員（期間の定めあり）', 'Fixed-term'], CONTRACTOR: ['業務委託', 'Contractor'], INTERN: ['インターン', 'Internship'] };
+export const UNIT = { HOUR: ['時給', 'per hour', 500, 20000], DAY: ['日給', 'per day', 3000, 200000], MONTH: ['月給', 'per month', 50000, 3000000], YEAR: ['年俸', 'per year', 1000000, 50000000] };
+export const PREF = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+export const blankJob = () => ({ employ: '', pref: '', city: '', street: '', zip: '', unit: '', min: '', max: '', until: '', mail: 'hr@eligitel.com' });
+const yen = (n) => Number(n).toLocaleString('en-US');
+// 条件から、ページに出す言葉を作る。前のサイトから移した求人（job がないもの）は、書いてあった言葉のまま
+export function jobText(a, l) {
+  const j = a.job, x = a[l], E = l === 'en'; if (!j?.employ) return { place: x.place, type: x.type, pay: x.pay };
+  const u = UNIT[j.unit], two = j.max && j.max !== j.min, pay = !u || !j.min ? '' : E ? `${yen(j.min)}${two ? `–${yen(j.max)}` : ''} yen ${u[1]}` : `${u[0]}${yen(j.min)}円${two ? `〜${yen(j.max)}円` : ''}`;
+  return { place: E ? x.place : `日本、${j.pref}${j.city}`, type: EMPLOY[j.employ]?.[1] || '', pay };
+}
+export const MAX = { title: 200, sub: 200, place: 100, type: 100, pay: 200, city: 40, street: 80, zip: 12, mail: 100, body: 30000, photo: 300, note: 1000, photos: 20 };
 const TEXT = ['title', 'sub', 'place', 'type', 'pay', 'body'];
 const clean = (s) => String(s ?? '').trim();
-const fields = (a) => (a.kind === 'job' ? ['title', ...JOB.map((f) => f[0]), 'body'] : ['title', 'body']);
+const fields = (a, l) => (a.kind === 'job' ? ['title', ...(l === 'en' ? ['place'] : []), 'body'] : ['title', 'body']);
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 export class RuleError extends Error { constructor(m, list = [], status = 422) { super(m); this.list = list; this.status = status; } }
@@ -32,18 +44,37 @@ export function stamp(a) {
 export const enOk = (a) => !!a.enFor && a.enFor === stamp(a);
 
 export const realDate = (d) => { if (!/^\d{4}-\d\d-\d\d$/.test(d || '')) return false; const t = new Date(d + 'T00:00:00Z'); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
+export const today = (t = Date.now()) => new Date(t + 9 * 36e5).toISOString().slice(0, 10); // 日本の日付
+// Googleしごと検索に出すのに足りないもの。1つでもあれば、承認へ進めない
+export function lacking(a, now = today()) {
+  const j = a.job || {}, out = [], add = (k, t) => out.push([`job-${k}`, t]), u = UNIT[j.unit], n = (v) => /^\d{1,9}$/.test(v || '');
+  if (!EMPLOY[j.employ]) add('employ', '雇用形態を選ぶ'); if (!PREF.includes(j.pref)) add('pref', '勤務地の都道府県を選ぶ'); if (!clean(j.city)) add('city', '勤務地の市区町村');
+  else if (/\d|[０-９]|丁目|番地/.test(j.city)) add('city', '市区町村の欄は、市区町村だけにする（番地は下の欄へ）');
+  if (clean(j.street) && !a.ja.body.normalize('NFKC').includes(j.street.normalize('NFKC'))) add('street', '番地を入れたときは、本文の勤務地にも同じ番地を書く（ページに見えない住所は、Googleに送れません）');
+  if (clean(j.zip) && !/^\d{3}-\d{4}$/.test(j.zip)) add('zip', '郵便番号は 972-8317 の形にする');
+  if (!u) add('unit', '給与の単位（時給・月給など）を選ぶ'); if (!n(j.min)) add('min', '給与の金額を数字で入れる'); else if (u && (+j.min < u[2] || +j.min > u[3])) add('min', `給与の金額と単位を確かめる（${u[0]}${yen(j.min)}円になっています）`);
+  if (j.max) { if (!n(j.max) || +j.max < +j.min) add('max', '給与の上限は、下限より大きい数字にする'); else if (u && +j.max > u[3]) add('max', `給与の上限と単位を確かめる（${u[0]}${yen(j.max)}円になっています）`); }
+  if (j.until && !realDate(j.until)) add('until', '応募の締切の日付'); else if (j.until && a.open && j.until < now) add('until', '応募の締切が過ぎています。日付を直すか、募集を止める');
+  if (!/^[^\s@,;:<>"?&]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(j.mail || '')) add('mail', '応募先のメールアドレス');
+  return out;
+}
+// 条件に入れたのに、本文に見当たらない金額。止めはしないが、直し忘れに気づけるように知らせる
+export function unsaid(a) {
+  const b = a.ja.body.normalize('NFKC').replace(/,/g, ''); if (!clean(b)) return [];
+  return [a.job?.min, a.job?.max].filter((v) => /^\d{1,9}$/.test(v || '') && !new RegExp(`(^|\\D)(${+v}(?!\\d)${+v % 1e4 ? '' : `|${v / 1e4}万`})`).test(b)).map((v) => `${yen(v)}円`);
+}
 const ADDRESS = /[\d０-９]+\s*[-－−‐ー–]\s*[\d０-９]+|丁目|番地|[\d０-９]+\s*(階|[FＦ])/i;
 export function missing(a, lang) {
   const L = lang === 'en' ? '英語の' : '', names = { title: a.kind === 'job' ? '職種' : '題名', body: '本文', ...Object.fromEntries(JOB) }, out = [];
   // 日常は、題名と写真だけでもよい。日本語に本文があれば、英語にも要る
   const pics = a.kind === 'post' && a.photos.length > 0 && !clean(a.ja.body);
-  for (const f of fields(a)) if (!clean(a[lang][f]) && !(f === 'body' && pics)) out.push([`${lang}-${f}`, L + names[f]]);
+  for (const f of fields(a, lang)) if (!clean(a[lang][f]) && !(f === 'body' && pics)) out.push([`${lang}-${f}`, L + names[f]]);
   // 今のサイトから移した写真は、説明が無いまま載っていたものもあるので求めない
   a.photos.forEach((p, i) => { if (!p.path && !clean(p[lang])) out.push([`${lang}-photo-${p.id}`, `${i + 1}枚目の写真の${L}説明`]); });
   for (const n of new Set(a[lang].body.split('\n').map(photoAt))) if (n > a.photos.length) out.push([`${lang}-body`, `${L}本文の${token(n)}に合う写真`]);
   if (/\]\((https?:\/\/)?\)/.test(a[lang].body)) out.push([`${lang}-body`, `${L}本文のリンクの行き先`]);
   if (lang === 'ja' && !realDate(a.date)) out.push(['date', '日付']);
-  if (a.kind === 'job' && lang === 'ja' && ADDRESS.test(a.ja.place)) out.push(['ja-place', '勤務地は市区町村まで（番地を消す）']);
+  if (a.kind === 'job' && lang === 'ja') out.push(...lacking(a)); if (a.kind === 'job' && lang === 'en' && ADDRESS.test(a.en.place)) out.push(['en-place', '英語の勤務地は市区町村まで（番地を消す）']);
   return out;
 }
 export function blockers(a) { // 承認へ進めない理由
@@ -62,7 +93,7 @@ export function can(u, a, act) {
     case 'ask': return r === 'checker' && (s === 'check' || (s === 'draft' && mine));
     case 'back': return (s === 'check' && r === 'checker' && !mine) || (s === 'approve' && r === 'approver');
     case 'publish': return s === 'approve' && r === 'approver';
-    case 'revise': return (s === 'live' || s === 'off') && (r === 'checker' || (writes && a.kind !== 'job'));
+    case 'revise': return (s === 'live' || s === 'off') && (r === 'checker' || writes);
     case 'remove': return !!a.live && r === 'approver'; // 直している途中でも、出ている記事はすぐ止められる
     case 'restore': return s === 'live' && r === 'approver';
     case 'discard': return s === 'draft' && mine;
@@ -70,18 +101,18 @@ export function can(u, a, act) {
     default: return false;
   }
 }
-export const kindsFor = (u) => ({ writer: ['news', 'post'], checker: ['news', 'post', 'job'], approver: ['news', 'post'] }[u?.role] || []);
+export const kindsFor = (u) => ({ writer: ['news', 'post', 'job'], checker: ['news', 'post', 'job'], approver: ['news', 'post', 'job'] }[u?.role] || []);
 // いま動く番の役割
 export const turn = (a) => ({ draft: a.owner, check: 'checker', approve: 'approver' }[a.state] || null);
 
 const CONTENT = ['date', 'ja', 'en', 'photos', 'open'];
-const shot = (a, by, at) => copy({ kind: a.kind, ...Object.fromEntries(CONTENT.map((k) => [k, a[k]])), by, at });
-const refill = (a, v) => { for (const k of CONTENT) a[k] = copy(v[k]); a.enFor = stamp(a); a.back = null; };
+const shot = (a, by, at) => copy({ kind: a.kind, ...Object.fromEntries([...CONTENT, ...(a.job ? ['job'] : [])].map((k) => [k, a[k]])), by, at });
+const refill = (a, v) => { for (const k of CONTENT) a[k] = copy(v[k]); if (v.job) a.job = copy(v.job); else delete a.job; a.enFor = stamp(a); a.back = null; };
 
 const blank = () => Object.fromEntries(TEXT.map((k) => [k, '']));
 export function create(u, kind, id, today) {
   if (!kindsFor(u).includes(kind)) fail('この種類の記事は作れません', [], 403);
-  return { id, kind, state: 'draft', rev: 1, owner: u.role, date: today, ja: blank(), en: blank(), photos: [], open: true, enFor: '', back: null, live: null, meta: {} };
+  return { id, kind, state: 'draft', rev: 1, owner: u.role, date: today, ja: blank(), en: blank(), photos: [], open: true, enFor: '', back: null, live: null, meta: {}, ...(kind === 'job' ? { job: blankJob() } : {}) };
 }
 
 // change は画面から届くので、知っている項目と長さだけを受け取る
@@ -91,6 +122,7 @@ export function edit(a0, u, change) {
   const a = copy(a0), en = u.role === 'checker', langs = en ? ['ja', 'en'] : ['ja'];
   if ('date' in change) a.date = text(change.date, 10);
   if ('open' in change) a.open = change.open === true;
+  if (change.job && a.kind === 'job') { a.job = { ...blankJob(), ...a.job }; for (const k of Object.keys(a.job)) if (k in change.job) { const v = text(change.job[k], MAX[k] || 40).replace(/\n/g, ' ').trim(); a.job[k] = ['min', 'max', 'zip', 'until'].includes(k) ? v.normalize('NFKC').replace(k === 'zip' ? /〒|\s/g : /[,、円\s]/g, '') : v; } }
   for (const l of langs) if (change[l]) for (const k of TEXT) if (k in change[l]) a[l][k] = k === 'body' ? text(change[l][k], MAX.body) : text(change[l][k], MAX[k]).replace(/\n/g, ' ');
   if ('photos' in change) {
     if (!Array.isArray(change.photos)) fail('送られた内容の形が違います', [], 400);
@@ -107,6 +139,9 @@ export function addPhoto(a0, u, id) {
   const a = copy(a0); a.photos.push({ id, ja: '', en: '' }); a.rev = a0.rev + 1; return a;
 }
 
+// 求人の掲載日は、はじめて公開した日。止めていた募集を再び始めたときは、その日にする。直しただけでは変えない
+const posted = (a, was, at) => { if (a.kind === 'job' && a.open && !(a.meta.posted && was?.open)) a.meta.posted = today(at); };
+
 // rev は「見ていた内容」の番号。見たあとに変わっていたら進めない
 // 戻り値: a 進めたあとの記事（null なら下書きを消す）、did 記録に残す言葉、archive 前の内容としてしまうもの、site サイトの変更（put / drop）
 export function act(a0, u, name, { rev, note = '', at, version } = {}) {
@@ -119,10 +154,10 @@ export function act(a0, u, name, { rev, note = '', at, version } = {}) {
     case 'recall': a.state = 'draft'; did = '下書きに戻した'; break;
     case 'ask': { const m = blockers(a); if (m.length) fail('日本語と英語がそろうと、承認に進めます', m); a.state = 'approve'; a.back = null; did = '承認をお願いした'; break; }
     case 'back': if (!why) fail('理由を書いてください'); a.back = { by: u.name, role: u.role, note: why, at }; a.state = a0.state === 'approve' ? (a.owner === 'checker' ? 'draft' : 'check') : 'draft'; did = '差し戻した'; break;
-    case 'publish': { const m = blockers(a); if (m.length) fail('日本語と英語がそろっていません', m); archive = a.live; a.live = shot(a, who, at); a.state = 'live'; a.back = null; site = 'put'; did = '承認して公開した'; break; }
+    case 'publish': { const m = blockers(a); if (m.length) fail('日本語と英語がそろっていません', m); archive = a.live; a.live = shot(a, who, at); posted(a, archive, at); a.state = 'live'; a.back = null; site = 'put'; did = '承認して公開した'; break; }
     case 'revise': a.state = 'draft'; a.owner = u.role; a.back = null; did = '直し始めた'; break;
     case 'remove': archive = a.live; a.live = null; if (a.state === 'live') a.state = 'off'; site = 'drop'; did = '取り下げた'; break;
-    case 'restore': if (!version) fail('前の内容が見つかりません', [], 404); archive = a.live; a.live = { ...copy(version), by: who, at }; refill(a, version); site = 'put'; did = '前の内容に戻した'; break;
+    case 'restore': if (!version) fail('前の内容が見つかりません', [], 404); archive = a.live; a.live = { ...copy(version), by: who, at }; refill(a, version); posted(a, archive, at); site = 'put'; did = '前の内容に戻した'; break;
     case 'erase': return { a: null, did: '取り下げた記事を消した' };
     case 'discard': { const v = a.live || version; if (!v) return { a: null, did: '下書きを消した' }; refill(a, v); a.state = a.live ? 'live' : 'off'; did = '直すのをやめた'; break; }
   }

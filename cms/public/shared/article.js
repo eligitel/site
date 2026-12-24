@@ -1,5 +1,5 @@
 // 記事を、サイトの元になるファイル（Markdown）にする
-import { photoAt } from './rules.js';
+import { photoAt, jobText } from './rules.js';
 export const DIR = { news: 'news', post: 'post', job: 'jobs' };
 const one = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
 // 写真のファイルの場所（static/images/ から見たもの）
@@ -18,7 +18,12 @@ export function files(a, v) {
   const d = DIR[a.kind], m = a.meta, job = a.kind === 'job', path = (p) => photoPath(a, p);
   const make = (l) => {
     const x = v[l], h = [['title', x.title], ['subtitle', job ? '' : x.sub], ['date', v.date], ['slug', m.slug], ['breaks', 'yes'], ...PASS.map((k) => [k, m[k]])];
-    if (job) h.push(['place', x.place], ['jobtype', x.type], ['pay', x.pay], ['location', m.location || v.en.place], ['apply', m.apply || 'mailto:hr+web@eligitel.com?subject=Job%20Apply'], ['open', v.open ? 'yes' : 'no']);
+    if (job) {
+      const t = jobText(v, l), j = v.job?.employ ? v.job : null;
+      h.push(['place', t.place], ['jobtype', t.type], ['pay', t.pay], ['location', m.location || v.en.place], ['apply', j ? `mailto:${j.mail}?subject=Job%20Apply` : m.apply || 'mailto:hr+web@eligitel.com?subject=Job%20Apply'], ['open', v.open ? 'yes' : 'no']);
+      // 求人データの元。サイトの組み立て（build.mjs の posting）が読む
+      if (j && l === 'ja') h.push(['employment', j.employ], ['posted', m.posted], ['until', j.until], ['ident', m.ident || m.slug], ['salary', `${j.min}${j.max && j.max !== j.min ? `-${j.max}` : ''} ${j.unit}`], ['address', [j.zip, j.pref, j.city, j.street.replace(/,/g, '、')].join(',')], ['datatitle', m.datatitle]);
+    }
     return `---\n${h.filter(([, t]) => one(t)).map(([k, t]) => `${k}: ${one(t)}`).join('\n')}\n---\n${bodyMd(v, l, path)}\n`;
   };
   return { [`content/${d}/${m.file}.md`]: make('ja'), [`content/en/${d}/${m.file}.md`]: make('en') };
