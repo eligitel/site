@@ -63,15 +63,15 @@ const say = (a) => {
 const row = (a) => `<li><button type="button" class="row" data-open="${esc(a.id)}"><span><small>${KINDS[a.kind]}・${day(a.date)}</small><b>${esc(a.title.trim() || NONE)}</b><small>${say(a)}</small></span>${a.state === 'off' ? '<small>公開していません</small>' : flow(a)}</button></li>`;
 
 /* ---------- 一覧 ---------- */
-let shown = 30;
+let shown = 30, tab = 'all'; // tab: 選んでいる種類。記事を開いて戻っても、そのまま
 function home() {
-  const mine = items.filter((a) => turn(a) === me.role), rest = items.filter((a) => turn(a) !== me.role && (filter === 'all' || a.state === filter)), make = kindsFor(me);
+  const mine = items.filter((a) => turn(a) === me.role), pool = items.filter((a) => turn(a) !== me.role && (filter === 'all' || a.state === filter)), rest = pool.filter((a) => tab === 'all' || a.kind === tab), make = kindsFor(me);
   const lead = { writer: `書いた記事は、${call('checker')}が確認して英語にし、${call('approver')}が承認すると公開されます。`, checker: `日本語を確認し、英語を書いて、${call('approver')}へ渡します。`, approver: `承認すると公開されます。自分で書いた記事も、${call('checker')}が確認して英語にしてから、承認に戻ってきます。` }[me.role];
   main.innerHTML = `${info ? `<div class="news"><span>${esc(info)}</span></div>` : ''}${unlinked ? '<div class="news"><span>承認した記事をサイトへ送る準備が、まだ終わっていません。</span><a class="btn main" href="/setup/github">GitHubとつなぐ</a></div>' : ''}
 <div class="head"><h1>${mine.length ? `あなたの番の記事：${mine.length}件` : 'あなたの番の記事はありません'}</h1>${make.length ? '<button type="button" class="btn main" id="new">新しい記事を書く</button>' : ''}<p>${esc(lead)}</p></div>
 ${mine.length ? `<ul class="list">${mine.map(row).join('')}</ul>` : ''}
-<h2 class="h2">ほかの記事</h2><div class="chips" role="group" aria-label="しぼりこみ">${[['all', 'すべて'], ...Object.entries(STATES)].map(([k, t]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
-<ul class="list">${rest.slice(0, shown).map(row).join('') || '<li class="empty">この段階の記事はありません。</li>'}</ul>${rest.length > shown ? `<button type="button" class="btn" id="more">続きを見る（あと${rest.length - shown}件）</button>` : ''}`;
+<h2 class="h2">ほかの記事</h2><div class="kinds" role="group" aria-label="記事の種類">${[['all', 'すべて'], ...Object.entries(KINDS)].map(([k, t]) => `<button type="button" data-kind="${k}" aria-pressed="${tab === k}">${t}<small>${pool.filter((a) => k === 'all' || a.kind === k).length}件</small></button>`).join('')}</div><div class="chips" role="group" aria-label="段階でしぼりこむ">${[['all', 'すべて'], ...Object.entries(STATES)].map(([k, t]) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${t}</button>`).join('')}</div>
+<ul class="list">${rest.slice(0, shown).map(row).join('') || '<li class="empty">この条件に合う記事はありません。</li>'}</ul>${rest.length > shown ? `<button type="button" class="btn" id="more">続きを見る（あと${rest.length - shown}件）</button>` : ''}`;
 }
 
 /* ---------- 書く、英語にする ---------- */
@@ -210,7 +210,7 @@ main.addEventListener('submit', async (e) => {
 /* ---------- 使う人（承認する人だけ） ---------- */
 function users(L) {
   view = 'users'; const n = { writer: '窓口チーム', checker: '確認と英訳', approver: '承認' };
-  main.innerHTML = `<button type="button" class="link back" data-home>一覧へ戻る</button><h1>使う人</h1><p class="mt h2">ここにあるアドレスの人だけが、ログインできます。</p><ul class="people">${L.map((u) => `<li><span>${esc(u.name)}<small>${esc(u.email)}・${n[u.role]}${u.active ? '' : '・止めています'}</small></span>${u.role === 'approver' ? '' : `<button type="button" class="link" data-user="${esc(JSON.stringify({ email: u.email, name: u.name, role: u.role, active: !u.active }))}">${u.active ? '使えなくする' : 'また使えるようにする'}</button>`}</li>`).join('')}</ul>
+  main.innerHTML = `<button type="button" class="link back" data-home>一覧へ戻る</button><h1>使う人</h1><p class="mt h2">ここにあるアドレスの人だけが、ログインできます。</p><ul class="people">${L.map((u) => `<li><span>${esc(u.name)}<small>${esc(u.email)}・${n[u.role]}${u.active ? '' : '・止めています'}</small></span>${u.role === 'approver' ? '' : `<button type="button" class="link" data-user="${esc(JSON.stringify({ email: u.email, name: u.name, role: u.role, active: !u.active }))}">${u.active ? '使えなくする' : 'また使えるようにする'}</button>${u.active ? '' : `<button type="button" class="link" data-gone="${esc(JSON.stringify({ email: u.email, name: u.name, role: u.role }))}">この人を消す</button>`}`}</li>`).join('')}</ul>
 <form class="addp" id="pb"><h2>窓口チームの人をまとめて足す、登録した人の名前を直す</h2><div class="f"><label for="pl">名前とGoogleアカウントのアドレス</label><small id="pl-h">1行に1人ずつ、名前、空白、アドレスの順に入れます。もう登録してある人は、名前だけが変わります。本人にメールは届きません。</small><textarea id="pl" class="s" aria-describedby="pl-h"></textarea></div><p class="err" id="pbe" role="alert"></p><div><button class="btn main">この内容で登録する</button></div></form>
 <form class="addp" id="pf"><h2>1人ずつ足す</h2><div class="f"><label for="pn">名前</label><input id="pn" name="name" maxlength="40" autocomplete="off"></div><div class="f"><label for="pm">Googleアカウントのメールアドレス</label><input id="pm" name="email" type="email" maxlength="200" autocomplete="off"></div><div class="f"><label for="pr">役割</label><select id="pr" name="role"><option value="writer">窓口チーム（下書きを書く）</option><option value="checker">確認と英訳</option></select></div><p class="err" id="pe" role="alert"></p><div><button class="btn">この人を足す</button></div></form>`;
 }
@@ -236,18 +236,24 @@ function watch() {
 async function renew() { if (!me || view !== 'home' || busy || dlg.open || document.hidden) return; try { const r = await api('GET', 'articles'); if (view !== 'home' || JSON.stringify(r.items) === JSON.stringify(items)) return; items = r.items; people = r.people; keep(home); watch(); } catch (e) { if (e.login) login(); } }
 document.addEventListener('visibilitychange', renew); setInterval(renew, 60000);
 const safe = (f) => f().catch((e) => { if (e.login) login(); else toast(e.message); });
-const leave = async () => { if (view === 'edit' && wait && !stuck) await flush(); };
+// 画面を離れる前に保存する。保存できないときは離れず、ほかの人が先に変えて保存できないときは聞く
+const leave = async () => {
+  if (view !== 'edit') return; if (!stuck && (wait || sending)) await flush();
+  if (stuck && wait && !(await ask('入力が保存できていません', '<p>ほかの人が先にこの記事を変えました。この画面を離れると、まだ保存していない入力は消えます。残したい文は、先に写してください。</p>', '保存せずに離れる', 1))) throw new Error('');
+};
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || dlg.contains(b) || b.disabled) return; const d = b.dataset;
-  if (d.open) safe(() => go(d.open)); else if ('home' in d) safe(async () => { await leave(); await list(); }); else if (d.filter) { filter = d.filter; shown = 30; keep(home); $(`[data-filter="${filter}"]`).focus({ preventScroll: true }); }
+  if (d.open) safe(() => go(d.open)); else if ('home' in d) me && safe(async () => { await leave(); await list(); }); else if (d.filter) { filter = d.filter; shown = 30; keep(home); $(`[data-filter="${filter}"]`).focus({ preventScroll: true }); }
+  else if (d.kind) { tab = d.kind; shown = 30; keep(home); $(`[data-kind="${tab}"]`).focus({ preventScroll: true }); }
   else if (d.lang) { lang = d.lang; keep(reader); $(`[data-lang="${lang}"]`).focus({ preventScroll: true }); }
   else if (d.do) step(d.do, d); else if (d.mark) mark(d.mark, document.getElementById(d.for)); else if (d.put) put(document.getElementById(d.for), token(+d.put));
   else if (d.jump) { const t = document.getElementById(d.jump); t?.scrollIntoView({ block: 'center' }); t?.focus({ preventScroll: true }); }
   else if (d.unphoto) { const a = cur.article, i = +d.unphoto; change({ photos: a.photos.filter((_, k) => k !== i).map(({ id, ja, en }) => ({ id, ja, en })), ja: { body: dropToken(a.ja.body, i + 1) }, ...(me.role === 'checker' ? { en: { body: dropToken(a.en.body, i + 1) } } : {}) }); keep(editor); }
   else if (d.user) { const u = JSON.parse(d.user); (u.active ? Promise.resolve({}) : ask('使えなくしますか？', `<p>${esc(u.name)}は、すぐにログインできなくなります。書いた記事は残ります。</p>`, '使えなくする', 1)).then((r) => r && safe(async () => users((await api('POST', 'users', u)).users))); }
+  else if (d.gone) { const u = JSON.parse(d.gone); ask('この人を消しますか？', `<p>${esc(u.name)}（${esc(u.email)}）を、使う人の一覧から消します。書いた記事と記録は残ります。</p>`, 'この人を消す', 1).then((r) => r && safe(async () => users((await api('POST', 'users', { ...u, gone: true })).users))); }
   else if (b.id === 'add') $('#file').click(); else if (b.id === 'more') { shown += 60; keep(home); } else if (b.id === 'reload') safe(() => go(cur.article.id));
   else if (b.id === 'see') { const en = me.role === 'checker', l0 = lang, draw = () => { dlg.innerHTML = `<h2 id="dlg-t">サイトでの見え方</h2>${en ? tabs() : ''}${page(cur.article, lang)}<div class="acts"><button type="button" class="btn" id="dlg-no">閉じる</button></div>`; $('#dlg-no').onclick = () => dlg.close(); dlg.querySelectorAll('[data-lang]').forEach((x) => { x.onclick = () => { lang = x.dataset.lang; draw(); }; }); }; dlg.className = 'wide'; draw(); dlg.onclose = () => { lang = l0; }; dlg.showModal(); }
-  else if (b.id === 'new') { const K = kindsFor(me); ask('何を書きますか？', `<div class="login"><div class="pick">${K.map((k, i) => `<label><input type="radio" name="k" value="${k}"${i ? '' : ' checked'}>${KINDS[k]}</label>`).join('')}</div></div>`, '書き始める').then((r) => r && safe(async () => { const x = await api('POST', 'articles', { kind: r.kind || K[0] }); await go(x.article.id); $('#ja-title')?.focus(); })); }
+  else if (b.id === 'new') { const K = kindsFor(me), first = K.includes(tab) ? tab : K[0]; ask('何を書きますか？', `<div class="login"><div class="pick">${K.map((k) => `<label><input type="radio" name="k" value="${k}"${k === first ? ' checked' : ''}>${KINDS[k]}</label>`).join('')}</div></div>`, '書き始める').then((r) => r && safe(async () => { const x = await api('POST', 'articles', { kind: r.kind || first }); await go(x.article.id); $('#ja-title')?.focus(); })); }
   else if (b.id === 'users') safe(async () => { await leave(); users((await api('GET', 'users')).users); scrollTo(0, 0); }); else if (b.id === 'logout') safe(async () => { await leave(); await api('POST', 'logout'); items = []; cur = null; login(); });
   else if (b.id === 'again') api('POST', 'resend').then(() => { $('#ce').textContent = '新しいコードを送りました。'; $('#code').value = ''; $('#code').focus(); }, (x) => (x.again ? login(x.message) : ($('#ce').textContent = x.message)));
 });
