@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  // SITE_HIDDEN=1 は、仮の住所のあいだ検索に出さない印。eligitel.com に切り替えるときに外す
-  "build": { "command": "SITE_HIDDEN=1 node build.mjs" },
+  // 公開先は https://eligitel.com（Cloudflare の画面の Domains で eligitel.com/* をつないである）
+  "build": { "command": "node build.mjs" },
   "assets": { "directory": "./dist", "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" }
 }
