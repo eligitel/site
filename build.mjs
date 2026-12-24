@@ -136,14 +136,14 @@ ${PREVIEW ? `<meta name="claude:search" content="株式会社Eligitelのコー�
 <meta name="robots" content="noindex,nofollow">` : `<link rel="canonical" href="${canonical}">${pair ? ['ja', 'en'].map((l) => `\n<link rel="alternate" hreflang="${l}" href="${site.url}/${l === 'en' ? (nav ? 'en/' + nav : 'en') : nav}">`).join('') : alt ? [kind, alt].sort((a, b) => a.length - b.length).map((k, i) => `\n<link rel="alternate" hreflang="${i ? 'en' : 'ja'}" href="${encodeURI(`${site.url}/${k}/${ref.slug}`)}">`).join('') : ''}`}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="${esc(desc || (lang === 'en' ? en.business.intro[2] : home.lead))}">
-<meta property="og:title" content="${esc(full)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}">
+<meta property="og:title" content="${esc(full)}">${PREVIEW ? '' : `<meta property="og:url" content="${canonical}">`}<meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}">
 <meta name="theme-color" content="#0d141f">
 <link rel="preload" href="${asset('fonts/noto-jp-700.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${asset('style.css')}">
 </head>
 <body class="${cls}" id="top">
 <a class="skip" href="#main">${T.skip}</a>
-${PREVIEW ? `<p class="proto">${lang === 'en' ? 'This is a prototype. The official site is' : '試作サイトです。公式サイトは'} <a href="${site.url}" rel="noopener">www.eligitel.com</a></p>` : ''}
+${PREVIEW ? `<p class="proto">${lang === 'en' ? 'This is a prototype. The official site is' : '試作サイトです。公式サイトは'} <a href="${site.url}" rel="noopener">eligitel.com</a></p>` : ''}
 ${body({ head: header(nav, nav || '', alt && href(alt, ref)) })}
 <footer class="foot">
 <div class="wrap">
@@ -156,7 +156,9 @@ ${body({ head: header(nav, nav || '', alt && href(alt, ref)) })}
 </body>
 </html>
 `;
-  const f = path.join(OUT, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, html);
+  const f = path.join(OUT, file); fs.mkdirSync(path.dirname(f), { recursive: true });
+  // 昔の記事の本文にある www のアドレスは、承認済みの原稿を変えずに、出すときだけ正式アドレスへ直す
+  fs.writeFileSync(f, html.replaceAll('https://www.eligitel.com', site.url));
 }
 const header = (nav, other, alt) => {
   // JP｜EN の切り替え。いまの言語は押せない文字にして、読み上げにも「現在」と伝える。記事は同じ記事のもう一方の言語へ（alt）。英語版が無い記事と求人は、英語の一覧へ移る
