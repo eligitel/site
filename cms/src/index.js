@@ -138,10 +138,14 @@ async function look(env) { // サイトに本当に出たかを、サイト側�
 /* ---------- 使う人。承認する人だけが足したり止めたりできる。承認する人は、この画面からは増やせない ---------- */
 const boss = (u) => { if (u.role !== 'approver') throw new Oops(403, '承認する人だけが使えます'); };
 async function people(env, u) { boss(u); return { users: (await env.DB.prepare('SELECT email, name, role, active FROM users ORDER BY active DESC, role, name').all()).results }; }
-async function person(env, u, { email, name, role, active, keep }) {
+async function person(env, u, { email, name, role, active, keep, gone }) {
   boss(u); email = String(email || '').trim().toLowerCase(); name = String(name || '').trim();
   if (!/^[^\s<>,;:"@]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) || email.length > 200) throw new Oops(422, 'メールアドレスの形が違います');
   if (!name || name.length > 40) throw new Oops(422, '名前を入れてください'); if (!['writer', 'checker'].includes(role)) throw new Oops(422, '役割を選んでください');
+  if (gone === true) { // 止めてある人だけを、名簿から消す。記事の記録は、書いたときの名前のまま残る
+    const o = await env.DB.prepare("DELETE FROM users WHERE email = ? AND active = 0 AND role <> 'approver' RETURNING name, role").bind(email).first(); if (!o) throw new Oops(409, '消せるのは、止めてある人だけです');
+    await env.DB.batch([logged(env, u, null, '使う人から消した', `${o.name} ${email} ${o.role}`), ...['sessions', 'challenges', 'sends'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE email = ?`).bind(email))]); return people(env, u);
+  }
   if (keep) { // もう登録してある人は、名前だけを直す。役割もログインもそのまま（承認する人の名前も、ここで直せる）
     const o = await env.DB.prepare('SELECT name FROM users WHERE email = ? AND active = 1').bind(email).first();
     if (o) { if (o.name !== name) await env.DB.batch([env.DB.prepare('UPDATE users SET name = ? WHERE email = ? AND active = 1').bind(name, email), logged(env, u, null, '名前を直した', `${o.name}→${name} ${email}`)]); return people(env, u); }
