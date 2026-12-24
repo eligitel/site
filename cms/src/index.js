@@ -28,7 +28,7 @@ async function list(env) {
   return { items: a.results.map((r) => ({ ...r, back: r.back && JSON.parse(r.back) })), people: p.results };
 }
 async function one(env, u, id) {
-  const [a, l, v] = await env.DB.batch([env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id), env.DB.prepare('SELECT at, name, act, note FROM log WHERE article = ? ORDER BY id DESC LIMIT 200').bind(id), env.DB.prepare('SELECT id, at, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 10').bind(id)]);
+  const [a, l, v] = await env.DB.batch([env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id), env.DB.prepare('SELECT l.at, COALESCE(u.name, l.name) AS name, l.act, l.note FROM log l LEFT JOIN users u ON u.email = l.email WHERE l.article = ? ORDER BY l.id DESC LIMIT 200').bind(id), env.DB.prepare('SELECT id, at, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 10').bind(id)]);
   const r = a.results[0]; if (!r) throw new Oops(404, 'この記事は見つかりません');
   return { article: open(r), seen: r.seen, want_at: r.want_at, log: l.results, versions: u.role === 'approver' ? v.results.map((x) => ({ id: x.id, at: x.at, title: JSON.parse(x.doc).ja.title })) : [] };
 }
@@ -75,9 +75,10 @@ async function step(env, u, id, { name, rev, note = '', version }) {
   if (name === 'restore' && can(u, a0, 'restore')) v = await env.DB.prepare('SELECT id, doc FROM versions WHERE article = ? AND id = ?').bind(id, version ?? 0).first();
   if (name === 'discard' && !a0.live) v = await env.DB.prepare('SELECT id, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 1').bind(id).first();
   const at = Date.now(), x = act(a0, u, name, { rev, note, at, version: v && JSON.parse(v.doc) }), a = x.a;
-  if (!a) { // 一度も公開していない下書きを消す
+  if (!a) { // 一度も公開していない下書きか、取り下げた記事を消す
+    if (name === 'erase' && !r.seen) throw new Oops(409, 'まだサイトから消えたことを確かめられていません。数分待ってから、もう一度押してください');
     const d = await env.DB.prepare('DELETE FROM articles WHERE id = ? AND rev = ? AND busy < ?').bind(id, rev, at - BUSY).run(); if (!d.meta.changes) throw clash();
-    await env.DB.batch([env.DB.prepare('DELETE FROM photos WHERE article = ?').bind(id), logged(env, u, id, x.did, a0.ja.title)]); return { gone: true };
+    await env.DB.batch([env.DB.prepare('DELETE FROM photos WHERE article = ?').bind(id), env.DB.prepare('DELETE FROM versions WHERE article = ?').bind(id), logged(env, u, id, x.did, a0.ja.title)]); return { gone: true };
   }
   const more = {};
   if (x.site) {
@@ -137,10 +138,14 @@ async function look(env) { // サイトに本当に出たかを、サイト側�
 /* ---------- 使う人。承認する人だけが足したり止めたりできる。承認する人は、この画面からは増やせない ---------- */
 const boss = (u) => { if (u.role !== 'approver') throw new Oops(403, '承認する人だけが使えます'); };
 async function people(env, u) { boss(u); return { users: (await env.DB.prepare('SELECT email, name, role, active FROM users ORDER BY active DESC, role, name').all()).results }; }
-async function person(env, u, { email, name, role, active }) {
+async function person(env, u, { email, name, role, active, keep }) {
   boss(u); email = String(email || '').trim().toLowerCase(); name = String(name || '').trim();
   if (!/^[^\s<>,;:"@]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email) || email.length > 200) throw new Oops(422, 'メールアドレスの形が違います');
   if (!name || name.length > 40) throw new Oops(422, '名前を入れてください'); if (!['writer', 'checker'].includes(role)) throw new Oops(422, '役割を選んでください');
+  if (keep) { // もう登録してある人は、名前だけを直す。役割もログインもそのまま（承認する人の名前も、ここで直せる）
+    const o = await env.DB.prepare('SELECT name FROM users WHERE email = ? AND active = 1').bind(email).first();
+    if (o) { if (o.name !== name) await env.DB.batch([env.DB.prepare('UPDATE users SET name = ? WHERE email = ? AND active = 1').bind(name, email), logged(env, u, null, '名前を直した', `${o.name}→${name} ${email}`)]); return people(env, u); }
+  }
   const on = active === false ? 0 : 1, r = await env.DB.prepare("INSERT INTO users (email, name, role, active, added_at, added_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (email) DO UPDATE SET name = ?2, role = ?3, active = ?4, sub = NULL WHERE role <> 'approver'").bind(email, name, role, on, Date.now(), u.email).run();
   if (!r.meta.changes) throw new Oops(403, '承認する人は、ここでは変えられません');
   await env.DB.batch([logged(env, u, null, on ? '使う人にした' : '使えなくした', `${name} ${email} ${role}`), ...(on ? [] : [env.DB.prepare('DELETE FROM sessions WHERE email = ?').bind(email), env.DB.prepare('DELETE FROM challenges WHERE email = ?').bind(email)])]);
