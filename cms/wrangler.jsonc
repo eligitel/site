@@ -12,7 +12,7 @@
   "observability": { "enabled": true },
   "vars": {
     "ORIGIN": "https://eligitel-cms.sota-230.workers.dev",
-    "SITE_ORIGIN": "https://eligitel-site.sota-230.workers.dev",
+    "SITE_ORIGIN": "https://eligitel.com",
     "GH_REPO": "eligitel/site",
     "GH_BRANCH": "main"
   }
