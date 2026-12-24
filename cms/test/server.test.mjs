@@ -129,6 +129,19 @@ test('使う人：承認する人だけが足し引きでき、止めた人は�
   assert.equal((await boss.api('POST', 'users', { email: 'x@example.com', name: 'x', role: 'approver' })).status, 422); assert.equal((await boss.api('POST', 'users', { email: A, name: 'x', role: 'writer' })).status, 403); assert.equal((await boss.api('POST', 'users', { email: 'だめ', name: 'x', role: 'writer' })).status, 422);
   assert.equal((await boss.api('POST', 'users', { email: 'New@Example.com', name: '新人', role: 'writer' })).status, 200); const n = await w.as('new@example.com'); assert.equal((await n.api('GET', 'me')).me.name, '新人'); await boss.api('POST', 'users', { email: 'new@example.com', name: '新人', role: 'writer', active: false }); assert.equal((await n.api('GET', 'me')).status, 401); assert.equal(await w.browser().google('new@example.com'), `${ORIGIN}/#login-unknown`);
 });
+test('名前だけを直す：役割も、ログインもそのまま。承認する人の名前も直せる', async () => {
+  const x = await world(); const w1 = await x.as(W), b = await x.as(A), id = (await w1.api('POST', 'articles', { kind: 'news' })).article.id;
+  for (const [email, name] of [[W, 'あいか'], [C, 'そうた'], [A, 'こうじ']]) assert.equal((await b.api('POST', 'users', { email, name, role: 'writer', keep: true })).status, 200);
+  assert.deepEqual((await x.db.prepare('SELECT name, role FROM users WHERE email IN (?, ?, ?) ORDER BY role').bind(W, C, A).all()).results, [{ name: 'こうじ', role: 'approver' }, { name: 'そうた', role: 'checker' }, { name: 'あいか', role: 'writer' }]);
+  assert.equal((await w1.api('GET', 'me')).me.name, 'あいか'); const lg = (await w1.api('GET', 'articles/' + id)).log; assert.ok(lg.length && lg.every((l) => l.name === 'あいか'));
+  assert.equal((await w1.api('POST', 'users', { email: W, name: 'x', role: 'writer', keep: true })).status, 403); await x.end();
+});
+test('取り下げた記事を消す：承認する人だけ。公開中や、サイトから消えたのを確かめる前は消せない', async () => {
+  const id = await ready('post', '消す記事'); await good(boss, id, 'publish'); assert.equal((await step(boss, id, 'erase')).status, 403); await good(boss, id, 'remove');
+  assert.equal((await step(chk, id, 'erase')).status, 403); assert.equal((await step(desk, id, 'erase')).status, 403); assert.equal((await step(boss, id, 'erase')).status, 409);
+  await w.db.prepare('UPDATE articles SET seen = 1 WHERE id = ?').bind(id).run(); assert.equal((await good(boss, id, 'erase')).gone, true); assert.equal((await get(boss, id)).status, 404);
+  for (const t of ['photos', 'versions']) assert.equal((await w.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE article = ?`).bind(id).first()).n, 0, t);
+});
 test('データベースで止めただけでも、すぐ入れなくなる', async () => { const b = await w.as(A); await w.db.prepare('UPDATE users SET active = 0 WHERE email = ?').bind(A).run(); assert.equal((await b.api('GET', 'me')).status, 401); await w.db.prepare('UPDATE users SET active = 1 WHERE email = ?').bind(A).run(); });
 test('ログアウトと12時間の期限', async () => { const b = await w.as(A); const k = b.jar.get('__Host-cms'); await b.api('POST', 'logout'); b.jar.set('__Host-cms', k); assert.equal((await b.api('GET', 'me')).status, 401); await w.db.prepare('UPDATE sessions SET expires = 1').run(); assert.equal((await boss.api('GET', 'me')).status, 401); });
 test('空のデータベースに、表、今の記事、使う人が入る。入れ終わったあとは何も変わらない', async () => {
