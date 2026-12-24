@@ -6,10 +6,12 @@ const HOLD = '__Host-cms-google', STEP = '__Host-cms-step', SID = '__Host-cms';
 
 const SEND = 'https://www.googleapis.com/auth/gmail.send';
 // mail: true は、コードを送るメールのアカウントが「送信だけ」を許すとき
+// 人のログインとメールの送信で、Googleの登録を分けられる。LOGIN_CLIENT_ID がなければ、1つの登録を両方に使う
+const client = (env, mail) => (!mail && env.LOGIN_CLIENT_ID ? { id: env.LOGIN_CLIENT_ID, secret: env.LOGIN_CLIENT_SECRET } : { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET });
 export async function start(req, env, mail = false) {
   const o = { m: mail, s: random(), n: random(), v: random(48), t: Date.now() }, body = b64url(utf8(JSON.stringify(o)));
   const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  for (const [k, v] of Object.entries({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: `${env.ORIGIN}/auth/callback`, response_type: 'code', scope: mail ? `openid email ${SEND}` : 'openid email', state: o.s, nonce: o.n, code_challenge: await sha(o.v), code_challenge_method: 'S256', ...(mail ? { prompt: 'consent', access_type: 'offline', login_hint: env.MAIL_ACCOUNT } : { prompt: 'select_account' }) })) u.searchParams.set(k, v);
+  for (const [k, v] of Object.entries({ client_id: client(env, mail).id, redirect_uri: `${env.ORIGIN}/auth/callback`, response_type: 'code', scope: mail ? `openid email ${SEND}` : 'openid email', state: o.s, nonce: o.n, code_challenge: await sha(o.v), code_challenge_method: 'S256', ...(mail ? { prompt: 'consent', access_type: 'offline', login_hint: env.MAIL_ACCOUNT } : { prompt: 'select_account' }) })) u.searchParams.set(k, v);
   return new Response(null, { status: 302, headers: { Location: u.href, 'Set-Cookie': setCookie(HOLD, `${body}.${await hmac(env.SECRET, body)}`, 600, 'Lax') } });
 }
 const back = (env, why) => new Response(null, { status: 302, headers: [['Location', `${env.ORIGIN}/#${why}`], ['Set-Cookie', setCookie(HOLD, '', 0, 'Lax')]] });
@@ -18,11 +20,12 @@ export async function callback(req, env) {
   if (!body || !same(sig, await hmac(env.SECRET, body))) return back(env, 'login-again');
   const o = JSON.parse(new TextDecoder().decode(unb64(body)));
   if (Date.now() - o.t > 6e5 || !same(q.get('state') || '', o.s) || !q.get('code')) return back(env, 'login-again');
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, code: q.get('code'), code_verifier: o.v, grant_type: 'authorization_code', redirect_uri: `${env.ORIGIN}/auth/callback` }) });
+  const g = client(env, o.m);
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: g.id, client_secret: g.secret, code: q.get('code'), code_verifier: o.v, grant_type: 'authorization_code', redirect_uri: `${env.ORIGIN}/auth/callback` }) });
   if (!r.ok) return back(env, 'login-again');
   // Google から https で直接受け取った札なので、署名の代わりに中身を確かめる（OpenID Connect Core 3.1.3.7）
   const t = await r.json(), c = JSON.parse(new TextDecoder().decode(unb64(t.id_token.split('.')[1]))), now = Date.now() / 1000;
-  if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== env.GOOGLE_CLIENT_ID || !(c.exp > now) || !same(String(c.nonce || ''), o.n) || c.email_verified !== true || !c.email) return back(env, 'login-again');
+  if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== g.id || !(c.exp > now) || !same(String(c.nonce || ''), o.n) || c.email_verified !== true || !c.email) return back(env, 'login-again');
   const email = c.email.toLowerCase();
   if (o.m) { // だれでも開けるが、決めたアカウント本人の許可だけを受け取る
     if (email !== env.MAIL_ACCOUNT.toLowerCase() || !t.refresh_token || !(t.scope || '').split(' ').includes(SEND)) return back(env, 'mail-no');

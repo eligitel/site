@@ -128,7 +128,7 @@ async function pushPhoto(env, u, pid) {
 }
 async function look(env) { // サイトに本当に出たかを、サイト側の印で確かめる
   const w = (await env.DB.prepare('SELECT id, kind, file, want FROM articles WHERE seen = 0 LIMIT 50').all()).results; if (!w.length) return { waiting: [] };
-  const r = await fetch(`${env.SITE_ORIGIN}/version.json`, { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) return { waiting: w.map((x) => x.id) };
+  const r = await fetch(`${env.SITE_ORIGIN}/version.json`, { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) { console.error(`look ${r.status}`); return { waiting: w.map((x) => x.id), unsure: true }; }
   const now = await r.json(), ok = w.filter((x) => (now[key({ kind: x.kind, meta: { file: x.file } })] || '') === x.want);
   if (ok.length) await env.DB.batch(ok.map((x) => env.DB.prepare('UPDATE articles SET seen = 1 WHERE id = ? AND want = ?').bind(x.id, x.want)));
   return { waiting: w.filter((x) => !ok.includes(x)).map((x) => x.id) };
