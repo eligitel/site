@@ -1,5 +1,5 @@
 // 記事管理の画面。できること・できないことの判断は shared/rules.js と同じものを使い、最後はサーバーが決める
-import { KINDS, STATES, JOB, MAX, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken } from './shared/rules.js';
+import { KINDS, STATES, MAX, EMPLOY, UNIT, PREF, blankJob, jobText, lacking, unsaid, today, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken } from './shared/rules.js';
 import { bodyMd } from './shared/article.js';
 import { makeMd } from './shared/md.js';
 
@@ -22,7 +22,7 @@ async function api(method, path, body, raw) {
 
 /* ---------- 自動保存。打つのが止まったら送り、つながらない間は持っておいて送り直す ---------- */
 let wait = null, timer = 0, sending = null, stuck = false;
-const merge = (a, b) => { const o = { ...a, ...b }; for (const l of ['ja', 'en']) if (a?.[l] || b[l]) o[l] = { ...a?.[l], ...b[l] }; return o; };
+const merge = (a, b) => { const o = { ...a, ...b }; for (const l of ['ja', 'en', 'job']) if (a?.[l] || b[l]) o[l] = { ...a?.[l], ...b[l] }; return o; };
 const status = (t, bad) => { const s = $('#state'); if (s) { s.textContent = t; s.classList.toggle('unsaved', !!bad); } };
 function change(c) {
   cur.article = { ...edit(cur.article, me, c), rev: cur.article.rev }; wait = merge(wait, c); if (stuck) return;
@@ -46,7 +46,7 @@ addEventListener('beforeunload', (e) => { if (wait || sending) e.preventDefault(
 /* ---------- 部品 ---------- */
 const src = (p) => (p.path ? `/api/moved/${p.path}` : `/api/photos/${p.id}`);
 function page(v, l) { // サイトと同じ決まりで本文を組む
-  const x = v[l], en = l === 'en', md = makeMd({ image: (id, alt) => { const p = v.photos.find((q) => q.id === id); return p ? `<figure><img src="${esc(src(p))}" alt="${esc(alt)}">${alt ? `<figcaption>${esc(alt)}</figcaption>` : ''}</figure>` : ''; } });
+  const x = { ...v[l], ...(v.kind === 'job' ? jobText(v, l) : {}) }, en = l === 'en', md = makeMd({ image: (id, alt) => { const p = v.photos.find((q) => q.id === id); return p ? `<figure><img src="${esc(src(p))}" alt="${esc(alt)}">${alt ? `<figcaption>${esc(alt)}</figcaption>` : ''}</figure>` : ''; } });
   return `<article class="view" lang="${l}"><header><h2>${esc(x.title) || (en ? '（英語の題名はまだありません）' : NONE)}</h2>${x.sub ? `<p>${esc(x.sub)}</p>` : ''}<p>${v.kind === 'job' ? [x.place, x.type, x.pay].filter(Boolean).map(esc).join('　') : day(v.date, en)}</p></header><div class="prose">${md(bodyMd(v, l, (p) => p.id), { breaks: true }) || `<p>（${en ? '英語' : '本文'}はまだありません）</p>`}</div></article>`;
 }
 const flow = (a) => { const n = { draft: 0, check: 1, approve: 2, live: 4, off: -1 }[a.state]; return `<ol class="flow" aria-label="いまの段階">${['下書き', '確認と英訳', '承認', '公開'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; };
@@ -58,7 +58,8 @@ const reflect = (a) => (a.seen ? '' : late(a) && Date.now() - asked.at > 60e3 ? 
 const say = (a) => {
   if (a.back && (a.state === 'draft' || a.state === 'check')) return `<em>${esc(a.back.by)}から戻りました：${esc(a.back.note)}</em>`;
   if (a.state === 'draft') return a.is_live ? '公開中の記事を直しています' : '書きかけ'; if (a.state === 'check') return a.has_en ? '英語もあります' : '英語がまだありません';
-  if (a.state === 'approve') return '日本語と英語がそろっています'; const r = reflect(a); return r ? (/知らせて/.test(r) ? `<em>${r}</em>` : r) : a.state === 'live' ? '公開中' : '取り下げました';
+  if (a.until && a.until < today()) return '<em>応募の締切が過ぎています。募集を止めるか、締切を直してください</em>';
+  if (a.state === 'approve') return '日本語と英語がそろっています'; const r = reflect(a); return r ? (/知らせて/.test(r) ? `<em>${r}</em>` : r) : a.state === 'live' ? (a.closed ? '公開中（募集は終了）' : '公開中') : '取り下げました';
 };
 const row = (a) => `<li><button type="button" class="row" data-open="${esc(a.id)}"><span><small>${KINDS[a.kind]}・${day(a.date)}</small><b>${esc(a.title.trim() || NONE)}</b><small>${say(a)}</small></span>${a.state === 'off' ? '<small>公開していません</small>' : flow(a)}</button></li>`;
 
@@ -75,18 +76,32 @@ ${mine.length ? `<ul class="list">${mine.map(row).join('')}</ul>` : ''}
 }
 
 /* ---------- 書く、英語にする ---------- */
-const field = (id, label, value, max, o = {}) => `<div class="f"><label for="${id}">${label}</label>${o.help ? `<small id="${id}-h">${o.help}</small>` : ''}${o.area ? `<div class="bar" role="group" aria-label="本文の飾り">${[['h', '見出し'], ['b', '太字'], ['l', '箇条書き'], ['a', 'リンク']].map(([k, t]) => `<button type="button" data-mark="${k}" data-for="${id}">${t}</button>`).join('')}</div><textarea id="${id}" maxlength="${max}"${o.help ? ` aria-describedby="${id}-h"` : ''} lang="${o.lang}">${esc(value)}</textarea>` : `<input id="${id}" type="${o.type || 'text'}" value="${esc(value)}" maxlength="${max}"${o.help ? ` aria-describedby="${id}-h"` : ''}${o.lang ? ` lang="${o.lang}"` : ''} autocomplete="off">`}</div>`;
+const field = (id, label, value, max, o = {}) => `<div class="f"><label for="${id}">${label}</label>${o.help ? `<small id="${id}-h">${o.help}</small>` : ''}${o.area ? `<div class="bar" role="group" aria-label="本文の飾り">${[['h', '見出し'], ['b', '太字'], ['l', '箇条書き'], ['a', 'リンク']].map(([k, t]) => `<button type="button" data-mark="${k}" data-for="${id}">${t}</button>`).join('')}</div><textarea id="${id}" maxlength="${max}"${o.help ? ` aria-describedby="${id}-h"` : ''} lang="${o.lang}">${esc(value)}</textarea>` : `<input id="${id}" type="${o.type || 'text'}" value="${esc(value)}" maxlength="${max}"${o.help ? ` aria-describedby="${id}-h"` : ''}${o.lang ? ` lang="${o.lang}"` : ''}${o.mode ? ` inputmode="${o.mode}"` : ''} autocomplete="off">`}</div>`;
+const pick = (id, label, value, list, help = '') => `<div class="f"><label for="${id}">${label}</label>${help ? `<small id="${id}-h">${help}</small>` : ''}<select id="${id}"${help ? ` aria-describedby="${id}-h"` : ''}><option value="">選んでください</option>${list.map(([k, t]) => `<option value="${esc(k)}"${k === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+// 求人の条件。選ぶだけ、数字を入れるだけで、ページの表示とGoogleしごと検索向けのデータができる
+const differ = (a) => { const L = unsaid(a); return L.length ? `本文に${L.join('と')}が見当たりません。本文の給与も、同じ金額か確かめてください。` : ''; };
+const ready = (a) => { const n = lacking(a).length; return a.open === false ? 'Googleしごと検索：募集を止めているので、出しません' : n ? `Googleしごと検索：あと${n}つで、出す準備ができます` : 'Googleしごと検索：出す準備ができました'; };
+const terms = (a) => { const j = { ...blankJob(), ...a.job }; return `<fieldset class="terms"><legend>求人の条件</legend><p>ハローワークなどの求人票と同じ内容を入れます。ページの表示と、Googleしごと検索に出すデータは、ここから自動で作ります。</p>
+${pick('job-employ', '雇用形態', j.employ, Object.entries(EMPLOY).map(([k, t]) => [k, t[0]]))}
+<div class="pair">${pick('job-pref', '勤務地の都道府県', j.pref, PREF.map((p) => [p, p]))}${field('job-city', '市区町村', j.city, MAX.city, { help: '例：いわき市' })}</div>
+<div class="pair">${field('job-street', '番地（なくてもよい）', j.street, MAX.street, { help: '番地まで載せる求人だけ。本文にも同じ番地を書きます。' })}${field('job-zip', '郵便番号（なくてもよい）', j.zip, MAX.zip, { help: '例：972-8317' })}</div>
+<div class="trio">${pick('job-unit', '給与の単位', j.unit, Object.entries(UNIT).map(([k, t]) => [k, t[0]]))}${field('job-min', '金額（円）', j.min, 12, { mode: 'numeric' })}${field('job-max', '上限（あれば）', j.max, 12, { mode: 'numeric' })}</div>
+<small>決まった額なら、上限は空のままにします。試用期間中の額や手当は、本文に書きます。</small>
+${field('job-until', '応募の締切（なくてもよい）', j.until, 10, { type: 'date', help: '締切を過ぎると、Googleしごと検索に出なくなります。ページは残るので、募集が終わったら下のチェックを外して公開します。' })}
+${field('job-mail', '応募先のメールアドレス', j.mail, MAX.mail, { type: 'email' })}
+<p class="gj" id="gj" role="status">${ready(a)}</p><p id="un" role="status">${differ(a)}</p><small>掲載日は、はじめて公開した日が自動で入ります。${a.meta?.posted ? `この求人は${day(a.meta.posted)}です。` : ''}</small></fieldset>`; };
 function photosOf(a, l) {
   return `<ul class="ph">${a.photos.map((p, i) => `<li><img src="${esc(src(p))}" alt="${i + 1}枚目"><div>${field(`${l}-photo-${p.id}`, `${i + 1}枚目の説明${p.path ? '（なくてもよい）' : ''}`, p[l], MAX.photo, { lang: l })}<div class="acts"><button type="button" class="link" data-put="${i + 1}" data-for="${l}-body">本文の中に置く</button>${l === 'ja' ? `<button type="button" class="link" data-unphoto="${i}">この写真を外す</button>` : ''}</div></div></li>`).join('')}</ul>`;
 }
+const auto = (a) => { const t = jobText(a, 'en'); return `雇用形態と給与は、日本語の条件から自動で入ります：${[t.type, t.pay].filter(Boolean).join('、') || 'まだありません'}`; };
 function editor() {
   const a = cur.article, en = me.role === 'checker', job = a.kind === 'job';
   const col = (l) => `<div class="col"><h2>${en ? (l === 'ja' ? '日本語' : '英語') : KINDS[a.kind]}</h2>
 ${field(`${l}-title`, job ? '職種' : '題名', a[l].title, MAX.title, { lang: l })}${a.kind === 'news' ? field(`${l}-sub`, '副題（なくてもよい）', a[l].sub, MAX.sub, { lang: l }) : ''}
 ${l === 'ja' ? field('date', '日付', a.date, 10, { type: 'date', help: 'サイトに出る日付です。先の日付にしても、自動では公開されません。' }) : ''}
-${job ? JOB.map(([k, n]) => field(`${l}-${k}`, l === 'en' ? n.replace(/（.*/, '') : n, a[l][k], MAX[k], { lang: l })).join('') : ''}
+${job && l === 'ja' ? terms(a) : ''}${job && l === 'en' ? `${field('en-place', '勤務地（英語、市区町村まで）', a.en.place, MAX.place, { lang: 'en', help: '例：Iwaki, Fukushima' })}<p class="auto" id="auto">${esc(auto(a))}</p>` : ''}
 ${field(`${l}-body`, '本文', a[l].body, MAX.body, { area: 1, lang: l, help: l === 'ja' ? `1行あけると、段落が分かれます。${a.kind === 'post' ? '写真だけの記事なら、空のままでかまいません。' : ''}` : '' })}
-${l === 'ja' && job ? `<label class="check"><input type="checkbox" id="open"${a.open ? ' checked' : ''}><span>募集中として一覧に出す</span></label>` : ''}
+${l === 'ja' && job ? `<label class="check"><input type="checkbox" id="open"${a.open ? ' checked' : ''}><span>募集中<small>チェックを外して公開すると、求人の一覧と、Googleに渡すデータから同時に外れ、ページには「募集は終了しました」と出ます。</small></span></label>` : ''}
 <div class="f"><span class="lab">写真</span>${l === 'ja' ? `<small>${MAX.photos}枚まで入れられます。何もしなければ、本文の下に並びます。撮影場所の情報は自動で消えます。</small>` : a.photos.length ? '' : '<small>写真はありません。</small>'}
 ${photosOf(a, l)}${l === 'ja' ? '<div><button type="button" class="btn" id="add">写真を選ぶ</button><input type="file" id="file" accept="image/*" multiple hidden></div>' : ''}</div>
 ${l === 'en' ? `<label class="check"><input type="checkbox" id="en-ok"${enOk(a) ? ' checked' : ''}><span>英語が、いまの日本語と合っていることを確かめた</span></label>` : ''}</div>`;
@@ -103,9 +118,10 @@ const keep = (f) => { const y = scrollY; f(); scrollTo(0, y); };
 main.addEventListener('input', (e) => {
   const id = e.target.id; if (view !== 'edit' || !cur || id === 'file') return; const a = cur.article;
   try {
-    if (id === 'date') change({ date: e.target.value }); else if (id === 'open') change({ open: e.target.checked }); else if (id === 'en-ok') change({ enOk: e.target.checked });
+    if (id === 'date') change({ date: e.target.value }); else if (id === 'open') change({ open: e.target.checked }); else if (id === 'en-ok') change({ enOk: e.target.checked }); else if (id.startsWith('job-')) change({ job: { [id.slice(4)]: e.target.value } });
     else { const m = /^(ja|en)-(photo-)?(.+)$/.exec(id); if (!m) return; change(m[2] ? { photos: a.photos.map((p) => ({ id: p.id, ja: p.ja, en: p.en, ...(p.id === m[3] ? { [m[1]]: e.target.value } : {}) })) } : { [m[1]]: { [m[3]]: e.target.value } }); }
   } catch (x) { return toast(x.message); }
+  if ($('#gj')) { $('#gj').textContent = ready(cur.article); $('#un').textContent = differ(cur.article); } if ($('#auto')) $('#auto').textContent = auto(cur.article);
   if ($('#en-ok') && id !== 'en-ok') $('#en-ok').checked = enOk(cur.article);
   $('#need')?.replaceChildren(); document.querySelectorAll('.bad-f').forEach((x) => x.classList.remove('bad-f')); if (id === 'ja-title') $('#h').textContent = cur.article.ja.title.trim() || NONE;
 });
@@ -150,9 +166,10 @@ function mark(kind, t) {
 /* ---------- 読む、承認する ---------- */
 function diff(a) {
   if (!a.live || a.state === 'live') return ''; const out = [];
-  for (const l of ['ja', 'en']) { const n = l === 'ja' ? '日本語' : '英語', L = (v) => [v[l].title, v[l].sub, ...JOB.map(([k]) => v[l][k]), ...v[l].body.split('\n'), ...v.photos.map((p, i) => `写真${i + 1}：${p[l] || '説明なし'}`)].filter((x) => x?.trim()), o = L(a.live), w = L(a); o.filter((x) => !w.includes(x)).forEach((x) => out.push(`<li class="d"><b>${n} 前</b>${esc(x)}</li>`)); w.filter((x) => !o.includes(x)).forEach((x) => out.push(`<li class="a"><b>${n} 後</b>${esc(x)}</li>`)); }
+  for (const l of ['ja', 'en']) { const n = l === 'ja' ? '日本語' : '英語', L = (v) => [v[l].title, v[l].sub, ...(v.kind === 'job' ? [Object.values(jobText(v, l)).filter(Boolean).join('　')] : []), ...v[l].body.split('\n'), ...v.photos.map((p, i) => `写真${i + 1}：${p[l] || '説明なし'}`)].filter((x) => x?.trim()), o = L(a.live), w = L(a); o.filter((x) => !w.includes(x)).forEach((x) => out.push(`<li class="d"><b>${n} 前</b>${esc(x)}</li>`)); w.filter((x) => !o.includes(x)).forEach((x) => out.push(`<li class="a"><b>${n} 後</b>${esc(x)}</li>`)); }
   const pics = (v) => v.photos.map((p) => p.id).join(); if (pics(a.live) !== pics(a)) out.push('<li class="a"><b>写真</b>枚数か並びが変わりました</li>');
-  if (a.live.date !== a.date) out.push(`<li class="a"><b>日付</b>${day(a.live.date)} から ${day(a.date)} へ</li>`); if (a.live.open !== a.open) out.push(`<li class="a"><b>募集</b>${a.open ? '一覧に出す' : '一覧から外す'}</li>`);
+  if (a.job) { const T = (v) => { const j = { ...blankJob(), ...v.job }; return [['住所', [j.zip, j.pref, j.city, j.street].filter(Boolean).join(' ')], ['締切', j.until ? day(j.until) : 'なし'], ['応募先', j.mail]]; }, w = T(a); T(a.live).forEach(([k, o], i) => { if (o !== w[i][1]) out.push(`<li class="a"><b>${k}</b>${esc(o || 'なし')} から ${esc(w[i][1] || 'なし')} へ</li>`); }); }
+  if (a.live.date !== a.date) out.push(`<li class="a"><b>日付</b>${day(a.live.date)} から ${day(a.date)} へ</li>`); if (a.live.open !== a.open) out.push(`<li class="a"><b>募集</b>${a.open ? '募集を始める' : '募集を止める（一覧とGoogleしごと検索から外す）'}</li>`);
   return `<h2>公開中の内容から変わったところ</h2><ul class="diff">${out.join('') || '<li>文章の変わりはありません。</li>'}</ul>`;
 }
 function reader() {
