@@ -52,3 +52,19 @@ test('前のサイトから移した記事を直すと、変わったところ�
   const k = await screen(await w.as('approver@example.com')); await k.click('.row', '本社を移しました'); assert.ok(k.q('.diff .d') && k.q('.diff .a').textContent.includes('本社を移しました')); k.shot('diff'); const p = await screen(await w.as('approver@example.com')); await p.click('[data-filter=live]'); await p.click('.row', 'スプーフィング'); assert.ok(p.q('.view img')); p.shot('read');
   await sleep(50); assert.deepEqual(errs, []);
 });
+
+test('前の日に取り下げた記事：開いた直後に「まだ」と言わず、サイトを確かめてから言う', async () => {
+  const id = (await w.db.prepare("SELECT id FROM articles WHERE kind = 'post' ORDER BY date LIMIT 1").first()).id, b = await w.as('approver@example.com');
+  const set = (want) => w.db.prepare("UPDATE articles SET state = 'off', is_live = 0, seen = 0, want = ?, want_at = ?, date = '2099-01-01' WHERE id = ?").bind(want, Date.now() - 36e6, id).run();
+  const open = async (r) => { const f = b.fetch; b.fetch = async (p, o) => { if (p === '/api/look' && r) return new Response(JSON.stringify(r)); return f.call(b, p, o); }; try { const x = await screen(b); await sleep(300); await x.idle(); return x; } finally { b.fetch = f; } };
+  const top = (s) => s.q(`.row[data-open="${id}"]`).textContent;
+  // サイトにもうない：確かめると、警告を出さずに終わる
+  const kind = await w.db.prepare('SELECT file FROM articles WHERE id = ?').bind(id).first(); w.version = Object.fromEntries(Object.entries(w.version || {}).filter(([k]) => k !== `post/${kind.file}`)); await set('');
+  let s = await open(); assert.ok(top(s).includes('取り下げました'), top(s)); assert.equal((await w.db.prepare('SELECT seen FROM articles WHERE id = ?').bind(id).first()).seen, 1);
+  // 確かめたうえで、まだある
+  await set('x'); s = await open(); assert.ok(top(s).includes('サイトからまだ消えていません'), top(s)); assert.ok(s.q(`.row[data-open="${id}"] em`));
+  // サイトを読めないときは「消えていない」と言わない
+  s = await open({ waiting: [id], unsure: true }); assert.ok(top(s).includes('サイトを確かめられません') && !top(s).includes('消えていません'), top(s));
+  // 返事が来るまでは、確かめている途中と出す
+  let go; const f = b.fetch; b.fetch = async (p, o) => { if (p === '/api/look') await new Promise((r) => { go = r; }); return f.call(b, p, o); }; const d = screen(b); await sleep(1500); assert.ok(go, '開いてすぐ確かめる'); b.fetch = f; go(); s = await d; assert.deepEqual(errs, []);
+});

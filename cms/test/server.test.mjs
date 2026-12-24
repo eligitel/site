@@ -22,6 +22,13 @@ test('ログイン：すり替えた state、別の札、期限切れ、未確�
   for (const c of [{ aud: 'other' }, { iss: 'https://evil.example' }, { exp: 1 }, { nonce: 'x' }, { email_verified: false }]) { w.claims = c; assert.equal(await w.browser().google(W), `${ORIGIN}/#login-again`, JSON.stringify(c)); } w.claims = {};
   const b = w.browser(); await b.fetch('/auth/start'); b.jar.set('__Host-cms-google', b.jar.get('__Host-cms-google').replace(/^./, 'x')); assert.equal((await b.fetch('/auth/callback?code=good&state=y')).headers.get('Location'), `${ORIGIN}/#login-again`);
 });
+test('ログイン用とメール送信用でGoogleの登録を分けても、どちらも動き、別の札は通らない', async () => {
+  const x = await world({ mail: false, env: { LOGIN_CLIENT_ID: 'login-id', LOGIN_CLIENT_SECRET: 'ls' } }); try {
+    assert.equal(await x.connect(), `${ORIGIN}/#mail-ok`); assert.equal(x.authUrl.searchParams.get('client_id'), 'google-id');
+    assert.equal(await x.browser().google(W), `${ORIGIN}/#code`); assert.equal(x.authUrl.searchParams.get('client_id'), 'login-id'); assert.equal(x.authUrl.searchParams.get('scope'), 'openid email'); assert.equal(x.mails.at(-1).to, W);
+    x.claims = { aud: 'google-id' }; assert.equal(await x.browser().google(W), `${ORIGIN}/#login-again`); x.claims = {};
+  } finally { await x.end(); }
+});
 test('メールの送信は、決めたアカウント本人が許したときだけつながる。鍵はそのまま残さない', async () => {
   const x = await world({ mail: false }); try {
     assert.equal(await x.browser().google(W), `${ORIGIN}/#login-mail`, 'つなぐ前'); assert.equal(await x.connect(W), `${ORIGIN}/#mail-no`); assert.equal(await x.connect('sender@example.com', { refresh_token: 'rt', scope: 'openid email' }), `${ORIGIN}/#mail-no`); assert.equal((await x.db.prepare('SELECT COUNT(*) n FROM settings').first()).n, 0);
