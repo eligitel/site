@@ -68,3 +68,20 @@ test('前の日に取り下げた記事：開いた直後に「まだ」と言�
   // 返事が来るまでは、確かめている途中と出す
   let go; const f = b.fetch; b.fetch = async (p, o) => { if (p === '/api/look') await new Promise((r) => { go = r; }); return f.call(b, p, o); }; const d = screen(b); await sleep(1500); assert.ok(go, '開いてすぐ確かめる'); b.fetch = f; go(); s = await d; assert.deepEqual(errs, []);
 });
+test('左上のロゴを押すと、どの画面からも一覧へ戻る。書きかけは保存してから戻り、保存できないときは離れない', async () => {
+  const w = await world({ seed: true }), b = await w.as('writer@example.com'), s = await screen(b), top = 'header .home'; assert.ok(s.q(top).textContent.includes('記事の管理')); await s.click('#new'); await s.ok(); await s.until(() => s.q('#ja-title'), '書く画面'); const id = s.v.location.hash.slice(3);
+  s.type('ja-title', 'すぐ戻る'); await s.click(top); await s.until(() => s.txt().includes('ほかの記事'), '一覧'); assert.equal((await b.api('GET', `articles/${id}`)).article.ja.title, 'すぐ戻る', '保存の前に押しても残る');
+  await s.click('.row', 'すぐ戻る'); s.down = true; s.type('ja-title', '圏外の入力'); await s.click(top); await s.until(() => s.q('#toast').textContent, '知らせ'); assert.equal(s.q('#ja-title').value, '圏外の入力', '保存できないときは離れない'); s.down = false;
+  await b.api('PUT', `articles/${id}`, { rev: (await b.api('GET', `articles/${id}`)).article.rev, change: { ja: { title: 'ほかの人' } } }); await s.click(top); await s.until(() => s.q('#state')?.textContent.includes('ほかの人が先に'), '食い違い'); await s.click(top); assert.ok(s.q('#dlg').textContent.includes('保存できていません')); s.q('#dlg-no').click(); await s.idle(); assert.equal(s.q('#ja-title').value, '圏外の入力'); await s.click(top); await s.ok(); await s.until(() => s.txt().includes('ほかの記事'), '離れる');
+  const k = await screen(await w.as('approver@example.com')); await k.click('#users'); assert.ok(k.txt().includes('使う人')); await k.click(top); assert.ok(k.txt().includes('ほかの記事'));
+  const l = await screen(w.browser()); await l.click(top); assert.ok(l.txt().includes('Googleでログイン')); assert.deepEqual(errs, []); await w.end();
+});
+test('一覧を種類のタブで分ける。段階と組み合わせ、件数が合い、記事から戻ってもタブが残り、自分の番の記事はいつも出る', async () => {
+  const w = await world({ seed: true }), b = await w.as('writer@example.com'), s = await screen(b), all = (await b.api('GET', 'articles')).items, n = (f) => all.filter(f).length, num = (k) => Number(/(\d+)件/.exec(s.q(`[data-kind="${k}"]`).textContent)[1]), rows = () => [...s.D.querySelectorAll('.list:last-of-type .row small:first-child')].map((x) => x.textContent);
+  assert.deepEqual(['all', 'news', 'post', 'job'].map(num), [all.length, n((a) => a.kind === 'news'), n((a) => a.kind === 'post'), n((a) => a.kind === 'job')]); s.shot('tabs');
+  for (const [k, t] of [['news', 'お知らせ'], ['post', 'Eligitelの日常'], ['job', '採用']]) { await s.click(`[data-kind="${k}"]`); assert.ok(rows().length && rows().every((x) => x.startsWith(t)), k); assert.equal(rows().length, Math.min(30, num(k))); const m = s.q('#more'); assert.equal(m ? Number(/あと(\d+)件/.exec(m.textContent)[1]) : 0, Math.max(0, num(k) - 30)); }
+  await s.click('[data-kind="post"]'); await s.click('.row'); await s.click('[data-home]'); assert.equal(s.q('[data-kind="post"]').getAttribute('aria-pressed'), 'true'); assert.ok(rows().every((x) => x.startsWith('Eligitelの日常')));
+  await s.click('[data-filter="off"]'); assert.equal(num('post'), n((a) => a.kind === 'post' && a.state === 'off')); if (!num('post')) assert.ok(s.txt().includes('この条件に合う記事はありません')); await s.click('[data-filter="all"]');
+  await s.click('#new'); assert.equal(s.q('[name=k]:checked').value, 'post'); await s.ok(); await s.until(() => s.q('#ja-title'), '書く画面'); s.type('ja-title', '日常の下書き'); await s.click('header .home'); await s.until(() => s.txt().includes('あなたの番の記事：1件'), '一覧'); await s.click('[data-kind="news"]'); assert.ok(s.txt().includes('日常の下書き'), '自分の番の記事は、どのタブでも出る');
+  assert.deepEqual(errs, []); await w.end();
+});

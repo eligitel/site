@@ -136,6 +136,11 @@ test('名前だけを直す：役割も、ログインもそのまま。承認�
   assert.equal((await w1.api('GET', 'me')).me.name, 'あいか'); const lg = (await w1.api('GET', 'articles/' + id)).log; assert.ok(lg.length && lg.every((l) => l.name === 'あいか'));
   assert.equal((await w1.api('POST', 'users', { email: W, name: 'x', role: 'writer', keep: true })).status, 403); await x.end();
 });
+test('止めてある人を消す：使えている人と承認する人は消せない。記事の記録は残る', async () => {
+  const x = await world(); const w1 = await x.as(W), b = await x.as(A), id = (await w1.api('POST', 'articles', { kind: 'news' })).article.id, go = (u, email) => u.api('POST', 'users', { email, name: 'x', role: 'writer', gone: true });
+  assert.equal((await go(b, W)).status, 409); assert.equal((await go(b, A)).status, 409); await b.api('POST', 'users', { email: W, name: '書く人', role: 'writer', active: false }); assert.equal((await go(await x.as(C), W)).status, 403);
+  const r = await go(b, W); assert.equal(r.status, 200); assert.ok(!r.users.some((u) => u.email === W)); assert.equal(await x.browser().google(W), `${ORIGIN}/#login-unknown`); assert.ok((await b.api('GET', `articles/${id}`)).log[0].name); await x.end();
+});
 test('取り下げた記事を消す：承認する人だけ。公開中や、サイトから消えたのを確かめる前は消せない', async () => {
   const id = await ready('post', '消す記事'); await good(boss, id, 'publish'); assert.equal((await step(boss, id, 'erase')).status, 403); await good(boss, id, 'remove');
   assert.equal((await step(chk, id, 'erase')).status, 403); assert.equal((await step(desk, id, 'erase')).status, 403); assert.equal((await step(boss, id, 'erase')).status, 409);
