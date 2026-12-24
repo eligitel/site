@@ -24,7 +24,7 @@ const onlyIf = (env, sql, a, at, ...b) => env.DB.prepare(`${sql} WHERE EXISTS (S
 const clash = () => new Oops(409, 'ほかの人が先に変えたか、公開の作業中です。もう一度見てください');
 
 async function list(env) {
-  const [a, p] = await env.DB.batch([env.DB.prepare("SELECT id, kind, state, owner, rev, date, title, has_en, is_live, back, seen, want_at FROM articles ORDER BY CASE state WHEN 'draft' THEN 0 WHEN 'check' THEN 0 WHEN 'approve' THEN 0 ELSE 1 END, date DESC, updated DESC LIMIT 2000"), env.DB.prepare('SELECT name, role FROM users WHERE active = 1')]);
+  const [a, p] = await env.DB.batch([env.DB.prepare("SELECT id, kind, state, owner, rev, date, title, has_en, is_live, back, seen, want_at, CASE WHEN kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 1 THEN json_extract(doc, '$.live.job.until') END AS until, kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 0 AS closed FROM articles ORDER BY CASE state WHEN 'draft' THEN 0 WHEN 'check' THEN 0 WHEN 'approve' THEN 0 ELSE 1 END, date DESC, updated DESC LIMIT 2000"), env.DB.prepare('SELECT name, role FROM users WHERE active = 1')]);
   return { items: a.results.map((r) => ({ ...r, back: r.back && JSON.parse(r.back) })), people: p.results };
 }
 async function one(env, u, id) {
