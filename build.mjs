@@ -37,7 +37,9 @@ function readDir(kind) {
 const byDate = (a, b) => (b.date + b.id).localeCompare(a.date + a.id);
 const news = readDir('news').sort(byDate);
 const posts = readDir('post').sort(byDate);
-const allJobs = readDir('jobs').sort((a, b) => jobs.order.indexOf(a.slug) - jobs.order.indexOf(b.slug));
+// いわきの求人は1件ずつのページ（iwaki/…）にし、/jobs/iwaki はその一覧にした。昔の1ページだけの求人が記事管理から戻っても、一覧と重ならないように外す
+const jobFiles = readDir('jobs'), iwakiSplit = jobFiles.some((j) => j.slug.startsWith('iwaki/'));
+const allJobs = jobFiles.filter((j) => !iwakiSplit || j.slug !== 'iwaki' || console.warn('jobs/iwaki: 一覧のページと重なるので出しません')).sort((a, b) => jobs.order.indexOf(a.slug) - jobs.order.indexOf(b.slug));
 const openJobs = allJobs.filter((j) => j.open !== 'no'); // open: no の求人は、ページは残して一覧から外す
 // 英語版の記事。content/en/news/ か content/en/post/ に、日本語版と同じファイル名で置く（題名・副題・本文だけ。日付と画像の一覧は日本語版から取る）
 for (const [kind, list] of [['news', news], ['post', posts], ['jobs', allJobs]]) {
@@ -121,7 +123,7 @@ const logoSvg = fs.existsSync(path.join(ROOT, 'static/logo.svg')) ? fs.readFileS
 const logoTop = logoSvg.replace('fill="currentColor"', 'fill="#fff"').replace('class="mk"', 'class="mk" fill="#2289b9"'); // 印は新しいロゴ（EligitelLogo2026）の青。下の線は文字の下の線と同じ高さ。文字は濃紺の上なので白（今のサイトの下の帯と同じ白）
 const logoFoot = logoSvg.replace('fill="currentColor"', 'fill="#fff"');
 
-function page({ kind = 'page', ref = '', nav = ref, title, desc, body, cls = '', alt = '' }) {
+function page({ kind = 'page', ref = '', nav = ref, title, desc, body, cls = '', alt = '', extra = '' }) {
   const file = PREVIEW ? url(kind, ref) : path.join(url(kind, ref), 'index.html');
   base = '../'.repeat(url(kind, ref).split('/').length - 1);
   const T = UI[lang]; const full = title ? `${title} | ${lang === 'en' ? en.site.name : site.name}` : (lang === 'en' ? en.site.title : site.title);
@@ -139,7 +141,7 @@ ${PREVIEW ? `<meta name="claude:search" content="株式会社Eligitelのコー�
 <meta property="og:title" content="${esc(full)}">${PREVIEW ? '' : `<meta property="og:url" content="${canonical}">`}<meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}">
 <meta name="theme-color" content="#0d141f">
 <link rel="preload" href="${asset('fonts/noto-jp-700.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${asset('style.css')}">
+<link rel="stylesheet" href="${asset('style.css')}">${extra && '\n' + extra}
 </head>
 <body class="${cls}" id="top">
 <a class="skip" href="#main">${T.skip}</a>
@@ -230,14 +232,40 @@ page({ ref: 'business', title: '事業内容', body: ({ head }) => `${band(head,
 <section class="wrap svc">${business.services.map((s) => `<article id="${s.id}">${img(`site/${s.img}.jpg`, '')}<div><h2>${s.title}</h2>${s.body.map((b) => `<p>${nl(b)}</p>`).join('')}</div></article>`).join('')}</section></main>` });
 
 /* ---------- 採用 ---------- */
+const IWAKI = { slug: 'iwaki' }, jobRow = (j) => `<li data-place="${esc(j.location)}"><a href="${href('jobs', j)}"><b>${esc(j.title)}</b><span>${esc(j.place)}</span><span>${esc(j.jobtype)}</span></a></li>`;
 page({ ref: 'jobs', title: '採用情報', body: ({ head }) => `${band(head, '4', jobs.h1, `<p lang="en">${esc(jobs.en)}<br>${jobs.sub}</p>`)}
 <main id="main"><section class="wrap vision"><h2>${jobs.h2}</h2><div class="prose">${jobs.body.map((p) => `<p>${p}</p>`).join('')}</div></section>
 <section class="work"><div class="pic">${img('site/j-office.jpg', 'Eligitelのロゴが入ったオフィスのガラス')}</div><div class="txt"><h2>${jobs.workTitle}</h2>${more('page', 'workstyle', jobs.workLink)}</div></section>
 <section class="wrap openings" id="openings"><h2>${jobs.listTitle}<small lang="en">${jobs.listEn}</small></h2><p>${jobs.listNote}</p>
 <div class="filter" role="group" aria-label="勤務地でしぼる"><button type="button" aria-pressed="true" data-place="">すべて</button>${[...new Set(openJobs.map((j) => j.location))].map((l) => `<button type="button" aria-pressed="false" data-place="${esc(l)}">${esc(l)}</button>`).join('')}</div>
-<ul class="joblist">${openJobs.map((j) => `<li data-place="${esc(j.location)}"><a href="${href('jobs', j)}"><b>${esc(j.title)}</b><span>${esc(j.place)}</span><span>${esc(j.jobtype)}</span></a></li>`).join('')}</ul></section></main>` });
-const jobPage = (j) => { const E = lang === 'en', e = E ? j.en : j, mail = decodeURIComponent((j.apply || '').replace(/^mailto:/, '').split('?')[0]); page({ kind: loc('jobs'), ref: j, nav: 'jobs', alt: E ? 'jobs' : j.en && 'en/jobs', title: e.title, cls: 'article', body: ({ head }) => `${band(head, '4', esc(e.title), `<p>${[e.place, e.jobtype, e.pay].filter(Boolean).map(esc).join('　')}</p>`)}
-<main id="main" class="wrap"><article class="prose">${md(e.body, '', e)}<p class="apply"><a class="btn" href="${esc(j.apply)}">${E ? 'Apply by email' : '応募する（メール）'}</a><span>${esc(mail)}</span></p></article><nav class="pager"><span></span><a class="up" href="${href('page', loc('jobs'), '#openings')}">${E ? 'All openings' : '求人一覧'}</a><span></span></nav></main>` }); };
+<ul class="joblist">${openJobs.map(jobRow).join('')}</ul></section></main>` });
+/* 求人データ（schema.org の JobPosting）。Googleしごと検索が読む。employment のある求人のページだけに、1件ずつ入れる
+   決まり：https://developers.google.com/search/docs/appearance/structured-data/job-posting
+   本文と同じ原稿から作るので、ページに見える内容とずれない。募集が終わったら open: no にする（データが外れ、検索に出ない設定になり、応募ボタンも消える） */
+const closed = (j) => j.open === 'no' && !!j.employment;
+function posting(j) {
+  const need = ['posted', 'ident', 'salary', 'address'].filter((k) => !j[k]); if (need.length) throw new Error(`jobs/${j.file}: ${need.join('、')} がありません`);
+  const m = j.salary.match(/^(\d+)(?:-(\d+))? (HOUR|MONTH|YEAR)$/), [postalCode, addressRegion, addressLocality, streetAddress] = j.address.split(','); if (!m || !streetAddress) throw new Error(`jobs/${j.file}: salary か address の書き方が違います`);
+  // 給与はページにも見えていないといけない
+  for (const n of [m[1], m[2]].filter(Boolean)) if (!j.body.includes(Number(n).toLocaleString('en-US') + '円')) throw new Error(`jobs/${j.file}: 給与 ${n} が本文にありません`);
+  used.add('site/logo-job.png');
+  const data = {
+    '@context': 'https://schema.org/', '@type': 'JobPosting', title: j.datatitle || j.title,
+    description: md(j.body, '', j).replace(/ id="s\d+"/g, ''),
+    identifier: { '@type': 'PropertyValue', name: site.name, value: j.ident }, datePosted: j.posted, ...(j.until && { validThrough: j.until }), employmentType: j.employment,
+    hiringOrganization: { '@type': 'Organization', name: site.name, sameAs: site.url + '/', logo: site.url + '/images/site/logo-job.png' },
+    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', streetAddress, addressLocality, addressRegion, postalCode, addressCountry: 'JP' } },
+    baseSalary: { '@type': 'MonetaryAmount', currency: 'JPY', value: { '@type': 'QuantitativeValue', ...(m[2] ? { minValue: +m[1], maxValue: +m[2] } : { value: +m[1] }), unitText: m[3] } },
+    directApply: true, url: `${site.url}/jobs/${j.slug}`,
+  };
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+const jobPage = (j) => { const E = lang === 'en', e = E ? j.en : j, mail = decodeURIComponent((j.apply || '').replace(/^mailto:/, '').split('?')[0]), iwaki = !E && j.slug.startsWith('iwaki/'); page({ kind: loc('jobs'), ref: j, nav: 'jobs', alt: E ? 'jobs' : j.en && 'en/jobs', title: e.title, desc: j.employment && !E ? `${j.title}の求人。${j.body.match(/^(時給|月給).*$/m)?.[0].trim() || ''}、福島県いわき市。株式会社Eligitelの採用情報です。` : '', extra: E || !j.employment ? '' : closed(j) ? '<meta name="robots" content="noindex">' : posting(j), cls: 'article', body: ({ head }) => `${band(head, '4', esc(e.title), `<p>${[e.place, e.jobtype, e.pay].filter(Boolean).map(esc).join('　')}</p>`)}
+<main id="main" class="wrap"><article class="prose">${closed(j) ? '<p><strong>この求人の募集は終了しました。</strong></p>' : ''}${md(e.body, '', e)}${closed(j) ? '' : `<p class="apply"><a class="btn" href="${esc(j.apply)}">${E ? 'Apply by email' : '応募する（メール）'}</a><span>${esc(mail)}</span></p>`}</article><nav class="pager">${iwaki ? `<a href="${href('jobs', IWAKI)}">いわきの求人</a>` : '<span></span>'}<a class="up" href="${href('page', loc('jobs'), '#openings')}">${E ? 'All openings' : '求人一覧'}</a><span></span></nav></main>` }); };
+/* いわきの求人の一覧（/jobs/iwaki）。求人データは入れない */
+const iwakiJobs = openJobs.filter((j) => j.slug.startsWith('iwaki/'));
+if (iwakiSplit) page({ kind: 'jobs', ref: IWAKI, nav: 'jobs', title: 'いわきの求人', desc: '株式会社Eligitelの福島県いわき市で働く求人の一覧です。', body: ({ head }) => `${band(head, '4', 'いわきの求人', '<p>日本、福島県いわき市</p>')}
+<main id="main"><section class="wrap openings">${iwakiJobs.length ? `<ul class="joblist">${iwakiJobs.map(jobRow).join('')}</ul>` : '<p>いま募集中の求人はありません。</p>'}<p class="back">${more('page', 'jobs', 'すべての求人', '#openings')}</p></section></main>` });
 allJobs.forEach(jobPage);
 
 /* ---------- 働く環境 ---------- */
@@ -335,12 +363,12 @@ fs.cpSync(path.join(ROOT, 'static/fonts'), path.join(OUT, 'fonts'), { recursive:
 for (const f of ['style.css', 'site.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(OUT, f));
 if (!PREVIEW) {
   const abs = (p) => encodeURI(site.url + p);
-  const urls = ['/', '/news', '/aboutus', '/business', '/jobs', '/workstyle', '/blog', '/stat', '/en', ...['news', 'aboutus', 'business', 'jobs', 'workstyle', 'blog', 'stat'].map((p) => '/en/' + p), ...news.map((a) => '/news/' + a.slug), ...posts.map((a) => '/post/' + a.slug), ...news.filter((a) => a.en).map((a) => '/en/news/' + a.slug), ...posts.filter((a) => a.en).map((a) => '/en/post/' + a.slug), ...allJobs.map((a) => '/jobs/' + a.slug), ...allJobs.filter((a) => a.en).map((a) => '/en/jobs/' + a.slug)];
+  const urls = ['/', '/news', '/aboutus', '/business', '/jobs', '/workstyle', '/blog', '/stat', '/en', ...['news', 'aboutus', 'business', 'jobs', 'workstyle', 'blog', 'stat'].map((p) => '/en/' + p), ...news.map((a) => '/news/' + a.slug), ...posts.map((a) => '/post/' + a.slug), ...news.filter((a) => a.en).map((a) => '/en/news/' + a.slug), ...posts.filter((a) => a.en).map((a) => '/en/post/' + a.slug), ...allJobs.filter((a) => !closed(a)).map((a) => '/jobs/' + a.slug), ...allJobs.filter((a) => a.en).map((a) => '/en/jobs/' + a.slug)];
   fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${abs(u)}</loc></url>`).join('\n')}\n</urlset>\n`);
   fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${site.url}/sitemap.xml\n`);
   fs.writeFileSync(path.join(OUT, 'feed.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Eligitelの日常</title><link>${site.url}/blog</link><description>${blog.lead.join('')}</description>\n${posts.slice(0, 20).map((a) => `<item><title>${esc(a.title)}</title><link>${abs('/post/' + a.slug)}</link><guid>${abs('/post/' + a.slug)}</guid><pubDate>${new Date(a.date + 'T00:00:00+09:00').toUTCString()}</pubDate></item>`).join('\n')}\n</channel></rss>\n`);
   // 転送はファイルより先に効くので、英語版がある求人は /en/jobs/ から転送しない
-  const enJobs = allJobs.filter((j) => !j.en).map((j) => [`/en/jobs/${j.slug}`, `/jobs/${j.slug}`]), rules = redirects.flatMap((x) => (x[0] === '/en/jobs/:slug' ? enJobs : x[0].startsWith('/jobs/') ? [x, ['/en' + x[0], '/en/jobs']] : [x]));
+  const enJobs = allJobs.filter((j) => !j.en).concat(iwakiSplit ? IWAKI : []).map((j) => [`/en/jobs/${j.slug}`, `/jobs/${j.slug}`]), rules = redirects.flatMap((x) => (x[0] === '/en/jobs/:slug' ? enJobs : x[0].startsWith('/jobs/') ? [x, ['/en' + x[0], '/en/jobs']] : [x]));
   fs.writeFileSync(path.join(OUT, '_redirects'), rules.map(([a, b]) => `${encodeURI(a)} ${encodeURI(b)} 301`).join('\n') + '\n');
   approvals([['news', news], ['post', posts], ['jobs', allJobs]].flatMap(([k, l]) => l.map((a) => [`${k}/${a.file}`, a])));
   // SITE_HIDDEN=1 を付けると、仮の住所に置いているあいだ検索に出ない。DNSを切り替えるときに外す
