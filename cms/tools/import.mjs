@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { token, stamp, missing } from '../public/shared/rules.js';
+import { token, stamp, missing, blankJob } from '../public/shared/rules.js';
 import { mark, key } from '../public/shared/article.js';
 export const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '../..');
 
@@ -25,9 +25,11 @@ export function convert(kind, file, ja, en) {
   // 写真がすべて本文の下に順に並んでいるだけなら、［写真1］を書かない形にする
   const tail = photos.map((_, i) => token(i + 1)), end = (b) => { const L = b.split('\n').filter((x) => x.trim()); return L.slice(L.length - tail.length).join() === tail.join() && !L.slice(0, L.length - tail.length).some((x) => tail.includes(x)); };
   if (tail.length && end(a.ja.body) && (!en || end(a.en.body))) for (const l of ['ja', 'en']) a[l].body = a[l].body.split('\n').filter((x) => !tail.includes(x)).join('\n').trim();
+  // 求人データの元がある求人は、条件を選ぶ欄に入れる
+  if (kind === 'job') { a.job = blankJob(); const h = ja.h; if (h.employment) { const [amount, unit] = h.salary.split(' '), [min, max = ''] = amount.split('-'), [zip, pref, city, street = ''] = h.address.split(','); Object.assign(a.job, { employ: h.employment, unit, min, max, zip, pref, city, street, until: h.until || '' }); } if (h.apply) a.job.mail = h.apply.replace(/^mailto:/, '').split('?')[0]; }
   a.enFor = en ? stamp(a) : '';
-  a.meta = { slug: ja.h.slug || file, file, ...Object.fromEntries(['id', 'source', 'updated', 'location', 'apply'].filter((k) => ja.h[k]).map((k) => [k, ja.h[k]])) };
-  a.live = { kind, date: a.date, ja: a.ja, en: a.en, photos: a.photos, open: true, by: '', at: 0 };
+  a.meta = { slug: ja.h.slug || file, file, ...Object.fromEntries(['id', 'source', 'updated', 'location', 'apply', 'posted', 'ident', 'datatitle'].filter((k) => ja.h[k]).map((k) => [k, ja.h[k]])) };
+  a.live = { kind, date: a.date, ja: a.ja, en: a.en, photos: a.photos, open: true, ...(a.job ? { job: a.job } : {}), by: '', at: 0 };
   return a;
 }
 export function* articles() {
