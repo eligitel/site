@@ -52,11 +52,13 @@ function page(v, l) { // サイトと同じ決まりで本文を組む
 const flow = (a) => { const n = { draft: 0, check: 1, approve: 2, live: 4, off: -1 }[a.state]; return `<ol class="flow" aria-label="いまの段階">${['下書き', '確認と英訳', '承認', '公開'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; };
 const tabs = () => `<div class="tabs" role="group" aria-label="言葉">${[['ja', '日本語'], ['en', '英語']].map(([k, t]) => `<button type="button" data-lang="${k}" aria-pressed="${lang === k}">${t}</button>`).join('')}</div>`;
 const late = (a) => Date.now() - a.want_at > 15 * 60e3;
-const reflect = (a) => (a.seen ? '' : a.state === 'live' ? (late(a) ? `サイトにまだ出ていません。${call('checker')}に知らせてください` : '承認済み。サイトに反映しています') : late(a) ? `サイトからまだ消えていません。${call('checker')}に知らせてください` : 'サイトから消しています');
+// サイトを確かめた結果。1分より古い結果では「まだ」と言わない
+let asked = { at: 0, sure: false };
+const reflect = (a) => (a.seen ? '' : late(a) && Date.now() - asked.at > 60e3 ? 'サイトを確かめています' : late(a) && !asked.sure ? `サイトを確かめられません。${call('checker')}に知らせてください` : a.state === 'live' ? (late(a) ? `サイトにまだ出ていません。${call('checker')}に知らせてください` : '承認済み。サイトに反映しています') : late(a) ? `サイトからまだ消えていません。${call('checker')}に知らせてください` : 'サイトから消しています');
 const say = (a) => {
   if (a.back && (a.state === 'draft' || a.state === 'check')) return `<em>${esc(a.back.by)}から戻りました：${esc(a.back.note)}</em>`;
   if (a.state === 'draft') return a.is_live ? '公開中の記事を直しています' : '書きかけ'; if (a.state === 'check') return a.has_en ? '英語もあります' : '英語がまだありません';
-  if (a.state === 'approve') return '日本語と英語がそろっています'; const r = reflect(a); return r ? (late(a) ? `<em>${r}</em>` : r) : a.state === 'live' ? '公開中' : '取り下げました';
+  if (a.state === 'approve') return '日本語と英語がそろっています'; const r = reflect(a); return r ? (/知らせて/.test(r) ? `<em>${r}</em>` : r) : a.state === 'live' ? '公開中' : '取り下げました';
 };
 const row = (a) => `<li><button type="button" class="row" data-open="${esc(a.id)}"><span><small>${KINDS[a.kind]}・${day(a.date)}</small><b>${esc(a.title.trim() || NONE)}</b><small>${say(a)}</small></span>${a.state === 'off' ? '<small>公開していません</small>' : flow(a)}</button></li>`;
 
@@ -223,10 +225,12 @@ async function go(id, stay) {
   const r = await api('GET', `articles/${id}`); cur = r; wait = null; stuck = false; info = null; if (!stay) lang = 'ja'; history.replaceState(null, '', `/#a-${id}`);
   const mine = can(me, r.article, 'edit') && turn(r.article) === me.role; view = mine ? 'edit' : 'read'; fresh(mine ? editor : reader, stay); watch();
 }
-let w = 0; // 承認した記事がサイトに出るまで、ときどき確かめる
+const words = () => [...items.map((a) => reflect(a)), cur?.seen === 0 ? reflect({ ...cur.article, seen: 0, want_at: cur.want_at }) : ''].join('\n');
+let w = 0, last = ''; // 承認した記事がサイトに出るまで、ときどき確かめる
 function watch() {
   clearTimeout(w); if (!items.some((a) => !a.seen) && cur?.seen !== 0) return;
-  w = setTimeout(async () => { try { const { waiting } = await api('POST', 'look'); let c = 0; items.forEach((a) => { const s = waiting.includes(a.id) ? 0 : 1; if (a.seen !== s) { a.seen = s; c = 1; } }); if (cur && cur.seen === 0 && !waiting.includes(cur.article.id)) { cur.seen = 1; c = 1; } if (c && !dlg.open && !busy) { if (view === 'home') keep(home); else if (view === 'read') keep(reader); } } catch { /* 次の回に確かめる */ } watch(); }, 15000);
+  const old = Date.now() - asked.at > 60e3; last = words();
+  w = setTimeout(async () => { try { const { waiting, unsure } = await api('POST', 'look'); asked = { at: Date.now(), sure: !unsure }; let c = words() !== last; items.forEach((a) => { const s = waiting.includes(a.id) ? 0 : 1; if (a.seen !== s) { a.seen = s; c = 1; } }); if (cur && cur.seen === 0 && !waiting.includes(cur.article.id)) { cur.seen = 1; c = 1; } if (c && !dlg.open && !busy) { if (view === 'home') keep(home); else if (view === 'read') keep(reader); } } catch { /* 次の回に確かめる */ w = setTimeout(watch, 15000); return; } watch(); }, old ? 0 : 15000);
 }
 // 一覧を開いたままでも、戻ってきた記事やお願いされた記事が出るようにする
 async function renew() { if (!me || view !== 'home' || busy || dlg.open || document.hidden) return; try { const r = await api('GET', 'articles'); if (view !== 'home' || JSON.stringify(r.items) === JSON.stringify(items)) return; items = r.items; people = r.people; keep(home); watch(); } catch (e) { if (e.login) login(); } }
