@@ -77,7 +77,7 @@ export const jobs = {
   listTitle: '求人一覧',
   listEn: 'Job Opening',
   listNote: '＊非表示となった求人は充足し終了しました。',
-  order: ['iwaki', '総合職｜事業企画-jp', 'policyresearcher', 'business-analyst'],
+  order: ['iwaki/business-operations-manager', 'iwaki/consultant-part-time', '総合職｜事業企画-jp', 'policyresearcher', 'business-analyst'],
 };
 
 // 「働く環境」の写真の説明（日本語、英語）。ws- の10枚は、会社のブログとお知らせに載せた写真を切り出したもの
