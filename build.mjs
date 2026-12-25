@@ -101,6 +101,17 @@ function wave(key) {
   return `<div class="scope" aria-hidden="true"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path fill="#0b1a2d" d="${q}V${H}H0Z"/><path class="ft" fill="none" stroke="#fff" stroke-width="2" d="${w}"/><path fill="none" stroke="#5799d5" stroke-width="3" stroke-linejoin="round" d="${q}"/></svg>${F.map((f) => `<i class="hz" style="left:${((f / 1700) * 100).toFixed(1)}%">${f} Hz</i>`).join('')}</div>`;
 }
 
+// 404 の図。4・0・4 と押した音を左から順に流し、切れたあとはまっすぐな線になる。下の山は、鳴った4つの周波数のスペクトル
+function lost() {
+  const W = 1600, H = 540, M = 236, A = 14, r = 2 * Math.PI, keys = ['4', '0', '4'], T = 0.013, L = 400; let w = `M0 ${M}`, q = '';
+  keys.forEach((k, n) => { const x0 = W * (2 * n + 1) / 6 - L / 2; for (let i = 0; i <= L; i += 2) { const u = i / L, t = u * T, env = Math.min(1, u / 0.06) * Math.min(1, (1 - u) / 0.3) ** 1.5; w += `L${(x0 + i).toFixed(0)} ${(M - 118 * env * tone(k).reduce((s, f) => s + Math.sin(r * f * t), 0) / 2).toFixed(1)}`; } });
+  w += `H${W}`;
+  const F = [770, 941, 1209, 1336], xs = []; for (let f = 0; f <= 1700; f += 10) xs.push(f); for (const f of F) for (const o of [-14, -7, -3, 0, 3, 7, 14]) xs.push(f + o);
+  const y = (f) => { let m = 0; for (const g of F) m += g / Math.hypot(A * A - f * f + g * g, 2 * A * f); return H - 8 - Math.max(0, Math.min(1, (20 * Math.log10(m) + 66) / 38)) * 128; };
+  xs.sort((a, b) => a - b).forEach((f, i) => { q += (i ? 'L' : 'M') + ((f / 1700) * W).toFixed(1) + ' ' + y(f).toFixed(1); });
+  return `<div class="scope"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path fill="#0b1a2d" d="${q}V${H}H0Z"/><path fill="none" stroke="#5799d5" stroke-width="3" stroke-linejoin="round" d="${q}"/><path class="ft" fill="none" stroke="#5799d5" stroke-width="1.5" d="${w}"/></svg><div class="num">${keys.map((k) => `<button type="button" data-tone="${k}" aria-label="${UI[lang].tone(k)}"><b aria-hidden="true">${k}</b><span aria-hidden="true">${tone(k).join(' + ')} Hz</span></button>`).join('')}</div></div>`;
+}
+
 /* ---------- 共通の枠 ---------- */
 // lang が 'en' のあいだは英語版の枠で書き出す
 let lang = 'ja';
@@ -127,7 +138,7 @@ function page({ kind = 'page', ref = '', nav = ref, title, desc, body, cls = '',
   const file = PREVIEW ? url(kind, ref) : path.join(url(kind, ref), 'index.html');
   base = '../'.repeat(url(kind, ref).split('/').length - 1);
   const T = UI[lang]; const full = title ? `${title} | ${lang === 'en' ? en.site.name : site.name}` : (lang === 'en' ? en.site.title : site.title);
-  const pair = kind === 'page' && ref !== '404';
+  const missing = kind === 'page' && /(^|\/)404$/.test(ref), pair = kind === 'page' && !missing, here = missing ? null : nav;
   const canonical = encodeURI(site.url + '/' + (kind === 'page' ? ref : `${kind}/${ref.slug}`));
   const html = `<!DOCTYPE html>
 <html lang="${lang}">
@@ -150,10 +161,10 @@ ${body({ head: header(nav, nav || '', alt && href(alt, ref)) })}
 <footer class="foot">
 <div class="wrap">
 <div class="who">${logoFoot}${T.who}<p class="copy">${site.copyright}</p></div>
-<nav aria-label="${T.foot}">${keypad(nav)}</nav>
+<nav aria-label="${T.foot}">${keypad(here)}</nav>
 </div>
 </footer>
-<dialog id="menu" aria-label="${T.menu}"><button type="button" class="close" data-close>${T.close}</button>${keypad(nav)}</dialog>
+<dialog id="menu" aria-label="${T.menu}"><button type="button" class="close" data-close>${T.close}</button>${keypad(here)}</dialog>
 <script src="${asset('site.js')}" defer></script>
 </body>
 </html>
@@ -361,7 +372,16 @@ function approvals(list) {
 }
 
 /* ---------- 404 と、検索・転送の設定 ---------- */
-page({ ref: '404', nav: '', title: 'ページが見つかりません', body: ({ head }) => `${band(head, '0', 'ページが見つかりません')}<main id="main" class="wrap"><p>アドレスが変わったか、ページがなくなっています。下のダイヤルから選んでください。</p></main>` });
+// 図の中の 4・0・4 は、押すとその番号の音が鳴る。Cloudflare は、ないページのときに、いちばん近い 404.html を探す（/en/ の下は英語）
+for (const [l, title, call, text, go] of [
+  ['ja', 'ページが見つかりません', 'おかけになったページは、現在使われておりません。', 'アドレスが変わったか、ページがなくなっています。', 'トップページへ'],
+  ['en', 'Page not found', 'The page you have dialed is not in service.', 'The address may have changed, or the page may have been removed.', 'Go to the home page'],
+]) {
+  lang = l; const ref = loc('404');
+  page({ ref, nav: '', title, body: ({ head }) => `${head}<main id="main" class="band nf">${lost()}<div class="wrap title"><div><h1>${title}</h1><p><strong>${call}</strong><br>${text}</p></div><a class="btn" href="${href('page', loc(''))}">${go}</a></div></main>` });
+  if (!PREVIEW) { fs.renameSync(path.join(OUT, ref, 'index.html'), path.join(OUT, `${ref}.html`)); fs.rmdirSync(path.join(OUT, ref)); }
+}
+lang = 'ja';
 for (const f of used) { fs.mkdirSync(path.dirname(path.join(OUT, 'images', f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, 'static/images', f), path.join(OUT, 'images', f)); }
 fs.cpSync(path.join(ROOT, 'static/fonts'), path.join(OUT, 'fonts'), { recursive: true });
 for (const f of ['style.css', 'site.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(OUT, f));
