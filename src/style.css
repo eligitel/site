@@ -56,6 +56,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .article .title h1{font-family:var(--jp);font-size:clamp(25px,3.1vw,42px);line-height:1.42;letter-spacing:0;max-width:26em}
 .article .scope{height:clamp(130px,13vw,190px)}
 
+/* 404 */
+.nf .scope{height:clamp(300px,40vw,540px)}
+.nf .title p{word-break:auto-phrase;text-wrap:pretty}
+.num{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.num button{display:grid;align-content:center;justify-items:center;gap:clamp(12px,1.6vw,22px);padding-bottom:clamp(30px,5vw,70px);animation:dial .5s cubic-bezier(.2,.7,.2,1) both}
+.num button:nth-child(2){animation-delay:.3s}.num button:nth-child(3){animation-delay:.6s}
+@keyframes dial{from{opacity:0;transform:translateY(14px)}}
+.num b{font:300 clamp(168px,27vw,380px)/.74 var(--en);color:#fff;transition:color .15s}
+.num span{font:300 clamp(12px,1vw,14px)/1 var(--en);color:var(--hi);white-space:nowrap}
+.num button:hover b,.num button.on b{color:var(--hi)}
+
 /* ホームの図 */
 .hero{position:relative}
 .hero .scope{background:var(--ground);height:clamp(286px,calc(100svh - 560px),320px)}
@@ -198,7 +209,7 @@ dialog::backdrop{background:var(--ground)}.close{align-self:flex-end;min-height:
 .logos{grid-template-columns:repeat(2,minmax(0,220px))}.logos li{height:84px}.logos img{max-height:60px}
 .wall{columns:2;column-gap:14px}.wall span{font-size:15px}.wall li{padding-bottom:24px}
 .joblist a{grid-template-columns:minmax(0,1fr)}
-.title h1{font-size:28px}.article .title h1{font-size:25px}.hero .title h1{font-size:min(36px,10.4vw)}.tone b{width:52px;height:52px;font-size:22px}.article .tone{display:none}
+.title h1{font-size:28px}.article .title h1{font-size:25px}.hero .title h1{font-size:min(36px,10.4vw)}.tone b{width:52px;height:52px;font-size:22px}.nf .title{flex-direction:column;align-items:flex-start}.article .tone{display:none}
 .hero .scope{height:178px}.ls{top:4px;gap:3px}
 .pager{grid-template-columns:minmax(0,1fr)}.pager>:last-child{text-align:left}.pager .up{order:1;padding:0}
 .foot .who{order:1}}
