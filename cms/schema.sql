@@ -2,7 +2,8 @@
 CREATE TABLE IF NOT EXISTS users (
   email TEXT PRIMARY KEY, sub TEXT, -- sub: はじめて入ったGoogleアカウントの番号。別のアカウントが同じアドレスで来たら断る
   name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('writer', 'checker', 'approver')),
-  active INTEGER NOT NULL DEFAULT 1, added_at INTEGER NOT NULL, added_by TEXT NOT NULL
+  active INTEGER NOT NULL DEFAULT 1, added_at INTEGER NOT NULL, added_by TEXT NOT NULL,
+  sites TEXT NOT NULL DEFAULT 'eligitel' -- 書く人が書けるサイト（コンマ区切り）。確認する人と承認する人は全部
 );
 CREATE TABLE IF NOT EXISTS articles (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('news', 'post', 'job')), state TEXT NOT NULL, owner TEXT NOT NULL, rev INTEGER NOT NULL,
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS articles (
   busy INTEGER NOT NULL DEFAULT 0,            -- 公開の作業中（始めた時刻）
   want TEXT, seen INTEGER NOT NULL DEFAULT 1, -- want: サイトに出るはずの内容の印（空なら消えるはず）、seen: 出たのを確かめた
   want_at INTEGER NOT NULL DEFAULT 0,
+  site TEXT NOT NULL DEFAULT 'eligitel', -- eligitel のほかの file と slug は「jusa:20261224」の形
   UNIQUE (kind, file), UNIQUE (kind, slug)
 );
 CREATE INDEX IF NOT EXISTS articles_state ON articles (state, date);
