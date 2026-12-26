@@ -51,3 +51,12 @@ dialog.wide{width:min(980px,calc(100vw - 24px));max-height:92vh}
 .mt{margin-top:8px}.h2{margin-bottom:12px}.pick.plain{border:0;padding:0;margin:0}.pick legend{font-weight:700;margin-bottom:8px}.err{color:var(--warn);font-weight:700}.wait{color:var(--sub)}.unsaved{color:var(--warn)!important;font-weight:700}
 .people li{border-bottom:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}.people span{margin-right:auto}.people small{display:block;color:var(--sub);font-size:14px}.people{border-top:2px solid var(--ink);margin:0 0 36px}.addp{display:grid;gap:18px;max-width:520px}.addp+.addp{margin-top:44px}
 .ph .acts{display:flex;flex-wrap:wrap;gap:0 18px}
+
+/* サイトを選ぶ */
+.sites{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:34px}.sites button{min-height:60px;border:2px solid var(--line);border-radius:4px;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;gap:10px}.sites button:hover{background:var(--pale)}.sites [aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}.sites em{font-style:normal;font-size:14px;line-height:1;min-width:26px;padding:6px 8px;border-radius:13px;background:var(--blue);color:#fff;text-align:center}.sites [aria-pressed=true] em{background:#fff;color:var(--navy)}
+.head.sub{margin-bottom:10px}.head.sub h2{font-size:24px}.row .site{font-style:normal;font-weight:700;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:2px 8px;margin-right:8px;background:#fff}
+.find{max-width:480px;margin:6px 0 18px}.resync,.out{color:var(--sub);margin:0 0 18px}.out .link{display:inline-flex;align-items:center}
+.kinds{flex-wrap:wrap}
+.boxes{border:0;padding:0;margin:0 0 18px;display:flex;flex-wrap:wrap;gap:4px 20px}.boxes legend{font-weight:700;padding:0;margin-bottom:4px}.boxes label{display:inline-flex;align-items:center;gap:8px;min-height:44px}.boxes input{width:22px;height:22px}
+.prose .tw{overflow-x:auto;margin:16px 0}.prose table{border-collapse:collapse}.prose th,.prose td{border:1px solid var(--line);padding:8px 12px;text-align:left}
+@media(max-width:560px){.sites{grid-template-columns:repeat(2,minmax(0,1fr))}}
