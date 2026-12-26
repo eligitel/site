@@ -75,7 +75,7 @@ export async function resend(req, env) {
 }
 export async function who(req, env) { // 止めた人は、ログイン中でもすぐ入れなくなる
   const sid = cookie(req, SID); if (!sid) return null;
-  return env.DB.prepare('SELECT u.email, u.name, u.role FROM sessions s JOIN users u ON u.email = s.email WHERE s.id = ? AND s.expires > ? AND u.active = 1').bind(await sha(sid), Date.now()).first();
+  return env.DB.prepare('SELECT u.email, u.name, u.role, u.sites FROM sessions s JOIN users u ON u.email = s.email WHERE s.id = ? AND s.expires > ? AND u.active = 1').bind(await sha(sid), Date.now()).first();
 }
 export async function logout(req, env) {
   const sid = cookie(req, SID); if (sid) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(sid)).run();

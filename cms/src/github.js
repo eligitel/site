@@ -1,6 +1,9 @@
 // 承認された記事だけを、サイトのリポジトリへ1つの変更として入れる。GitHub App の、この1か所だけに効く短い鍵を使う
 import { b64, b64url, unb64, utf8, Oops } from './util.js';
-let cached = { token: '', until: 0 };
+import { SITES, HOME } from '../public/shared/sites.js';
+let cached = {}; // リポジトリごとの短い鍵
+// サイトを選ぶ。eligitel だけは、これまでどおり設定（GH_REPO）の場所を使う
+export const at = (env, site) => (site === HOME ? env : { ...env, GH_REPO: SITES[site].repo, OTHER: SITES[site].name });
 const api = 'https://api.github.com', head = (t) => ({ Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'eligitel-cms' });
 
 // GitHub が渡す鍵は PKCS#1。Web の標準の形（PKCS#8）に包み直す
@@ -15,15 +18,16 @@ export async function jwt(env, now = Date.now()) {
   return `${s}.${b64url(new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, utf8(s))))}`;
 }
 async function token(env) {
-  if (cached.until > Date.now()) return cached.token;
+  const c = cached[env.GH_REPO]; if (c?.until > Date.now()) return c.token;
   const r = await fetch(`${api}/app/installations/${env.GH_INSTALLATION_ID}/access_tokens`, { method: 'POST', headers: head(await jwt(env)), body: JSON.stringify({ repositories: [env.GH_REPO.split('/')[1]], permissions: { contents: 'write' } }) });
+  if (env.OTHER && (r.status === 422 || r.status === 404)) throw new Oops(409, `${env.OTHER}のサイトとは、まだつながっていません。そうたに知らせてください`);
   if (!r.ok) throw new Error(`github token ${r.status}`);
-  const j = await r.json(); cached = { token: j.token, until: Date.parse(j.expires_at) - 12e4 };
-  return cached.token;
+  const j = await r.json(); cached[env.GH_REPO] = { token: j.token, until: Date.parse(j.expires_at) - 12e4 };
+  return j.token;
 }
 async function call(env, method, path, body, accept) {
   const r = await fetch(`${api}/repos/${env.GH_REPO}/${path}`, { method, headers: { ...head(await token(env)), ...(accept ? { Accept: accept } : {}) }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
-  if (r.status === 401) cached.until = 0;
+  if (r.status === 401) delete cached[env.GH_REPO];
   return r;
 }
 const json = async (p, what) => { const r = await p; if (!r.ok) throw Object.assign(new Error(`github ${what} ${r.status}`), { status: r.status }); return r.json(); };
@@ -31,11 +35,12 @@ const json = async (p, what) => { const r = await p; if (!r.ok) throw Object.ass
 // 写真を1枚ずつ先に送る（1回の処理に使える時間が短いので、分けて送る）。まだどのページにも出ない
 export const blob = async (env, base64) => (await json(call(env, 'POST', 'git/blobs', `{"encoding":"base64","content":"${base64}"}`), 'blob')).sha;
 
-// put: { 場所: 文章 }、pics: { 場所: 写真の番号 }、drop: [場所]
-export async function commit(env, { put = {}, pics = {}, drop = [], message }) {
+// put: { 場所: 文章 }、pics: { 場所: 写真の番号 }、drop: [場所]、was: { 場所: 前に見たときの番号（なかったら空） }。was と違っていたら、ほかで直されているので止める
+export async function commit(env, { put = {}, pics = {}, drop = [], was = {}, message }) {
   const branch = env.GH_BRANCH || 'main';
   for (let i = 0; i < 4; i++) {
     const at = (await json(call(env, 'GET', `git/ref/heads/${branch}`), 'ref')).object.sha, base = (await json(call(env, 'GET', `git/commits/${at}`), 'commit')).tree.sha;
+    for (const [p, sha] of Object.entries(was)) { const r = await call(env, 'GET', `contents/${encodeURI(p)}?ref=${at}`, undefined, 'application/vnd.github.object+json'); if (!r.ok && r.status !== 404) throw new Error(`github contents ${r.status}`); if ((r.ok ? (await r.json()).sha : '') !== sha) throw new Oops(409, `サイトのほうで、この記事が先に直されています。${env.OTHER || ''}の一覧の「サイトの内容を読み直す」を${env.WHO || 'そうた'}が押してから、もう一度進めてください`); }
     const gone = []; for (const p of drop) { const r = await call(env, 'GET', `contents/${encodeURI(p)}?ref=${at}`, undefined, 'application/vnd.github.object+json'); if (r.ok) gone.push(p); else if (r.status !== 404) throw new Error(`github contents ${r.status}`); await r.body?.cancel(); }
     const f = (path, o) => ({ path, mode: '100644', type: 'blob', ...o });
     const tree = [...Object.entries(put).map(([p, content]) => f(p, { content })), ...Object.entries(pics).map(([p, sha]) => f(p, { sha })), ...gone.map((p) => f(p, { sha: null }))];
@@ -47,9 +52,18 @@ export async function commit(env, { put = {}, pics = {}, drop = [], message }) {
   }
   throw new Error('github busy');
 }
+// お知らせのファイルの一覧。{ 名前: ファイルの番号 } を日英で返す
+export async function newsTree(env) {
+  const ref = (await json(call(env, 'GET', `git/ref/heads/${env.GH_BRANCH || 'main'}`), 'ref')).object.sha, root = (await json(call(env, 'GET', `git/commits/${ref}`), 'commit')).tree.sha;
+  const open = async (sha) => Object.fromEntries((await json(call(env, 'GET', `git/trees/${sha}`), 'tree')).tree.map((t) => [t.path, t.sha])), c = await open((await open(root)).content), md = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.endsWith('.md')).map(([k, v]) => [k.slice(0, -3), v]));
+  return { ja: md(await open(c.news)), en: md(await open((await open(c.en)).news)) };
+}
+export const readBlob = async (env, sha) => { const r = await call(env, 'GET', `git/blobs/${sha}`, undefined, 'application/vnd.github.raw+json'); if (!r.ok) throw new Error(`github blob ${r.status}`); return r.text(); };
+// GitHub が付けるファイルの番号と同じもの
+export async function gitSha(s) { const b = utf8(s), h = utf8(`blob ${b.length}\0`), x = new Uint8Array(h.length + b.length); x.set(h); x.set(b, h.length); return [...new Uint8Array(await crypto.subtle.digest('SHA-1', x))].map((v) => v.toString(16).padStart(2, '0')).join(''); }
 // 今のサイトから移した写真は、リポジトリから読む
 export async function picture(env, path) {
   const r = await call(env, 'GET', `contents/static/images/${path}?ref=${env.GH_BRANCH || 'main'}`, undefined, 'application/vnd.github.raw+json'); if (!r.ok) throw new Oops(404, '写真が見つかりません'); return r.body;
 }
-export const _reset = () => { cached = { token: '', until: 0 }; };
+export const _reset = () => { cached = {}; };
 export { b64 };
