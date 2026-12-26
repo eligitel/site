@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createHash, verify } from 'node:crypto';
 import { site, home, about, business, jobs, workstyle, workAlt, blog, redirects } from './content/pages.mjs';
 import * as en from './content/en/pages.mjs';
+import { GA_ID, section } from './content/analytics.mjs';
 import { makeMd } from './cms/public/shared/md.js';
 import { approvalPath, approvalText } from './cms/public/shared/article.js';
 
@@ -134,6 +135,7 @@ const logoSvg = fs.existsSync(path.join(ROOT, 'static/logo.svg')) ? fs.readFileS
 const logoTop = logoSvg.replace('fill="currentColor"', 'fill="#fff"').replace('class="mk"', 'class="mk" fill="#2289b9"'); // 印は新しいロゴ（EligitelLogo2026）の青。下の線は文字の下の線と同じ高さ。文字は濃紺の上なので白（今のサイトの下の帯と同じ白）
 const logoFoot = logoSvg.replace('fill="currentColor"', 'fill="#fff"');
 
+const GA = GA_ID && !PREVIEW ? `\n<script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>\n<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${GA_ID}',{allow_google_signals:false,allow_ad_personalization_signals:false})</script>` : '';
 function page({ kind = 'page', ref = '', nav = ref, title, desc, body, cls = '', alt = '', extra = '' }) {
   const file = PREVIEW ? url(kind, ref) : path.join(url(kind, ref), 'index.html');
   base = '../'.repeat(url(kind, ref).split('/').length - 1);
@@ -152,7 +154,7 @@ ${PREVIEW ? `<meta name="claude:search" content="株式会社Eligitelのコー�
 <meta property="og:title" content="${esc(full)}">${PREVIEW ? '' : `<meta property="og:url" content="${canonical}">`}<meta property="og:type" content="website"><meta property="og:site_name" content="${site.name}">
 <meta name="theme-color" content="#0d141f">
 <link rel="preload" href="${asset('fonts/noto-jp-700.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${asset('style.css')}">${extra && '\n' + extra}
+<link rel="stylesheet" href="${asset('style.css')}">${extra && '\n' + extra}${GA}
 </head>
 <body class="${cls}" id="top">
 <a class="skip" href="#main">${T.skip}</a>
@@ -295,7 +297,7 @@ page({ ref: 'blog', title: 'Eligitelの日常', body: ({ head }) => `${band(head
 posts.forEach(postPage);
 
 /* ---------- ポリシー ---------- */
-{ const s = fs.readFileSync(path.join(ROOT, 'content/stat.md'), 'utf8').replace(/^---[\s\S]*?\n---\n/, ''); const h = md(s); const toc = [...h.matchAll(/<h2 id="(s\d+)">(.*?)<\/h2>/g)];
+{ const s = fs.readFileSync(path.join(ROOT, 'content/stat.md'), 'utf8').replace(/^---[\s\S]*?\n---\n/, ''); const h = md(s) + section('ja'); const toc = [...h.matchAll(/<h2 id="(s\d+)">(.*?)<\/h2>/g)];
   page({ ref: 'stat', title: 'ポリシー', body: ({ head }) => `${band(head, '6', 'ポリシー')}<main id="main" class="wrap policy"><nav aria-label="目次"><ul>${toc.map((t) => `<li><a href="#${t[1]}">${t[2]}</a></li>`).join('')}</ul></nav><article class="prose">${h}</article></main>` }); }
 
 /* ---------- お問い合わせ（今のサイトには無いページ。形だけの見本なので、本番には出さない） ---------- */
@@ -341,7 +343,7 @@ ${W.chapters.map(([h, items]) => `<section class="chapter wrap n${items.length}"
 <p class="wrap back">${more('page', 'en/jobs', W.back)}</p></main>` });
   page({ ref: 'en/blog', nav: 'blog', title: 'Eligitel blog', body: ({ head }) => `${band(head, '5', G.h1, `<p>${G.lead.join('<br>')}</p>`)}
 <main id="main" class="wide"><ul class="wall">${posts.map(postCard).join('')}</ul></main>` });
-  const h = md(fs.readFileSync(path.join(ROOT, 'content/en/stat.md'), 'utf8').replace(/^---[\s\S]*?\n---\n/, '')); const toc = [...h.matchAll(/<h2 id="(s\d+)">(.*?)<\/h2>/g)];
+  const h = md(fs.readFileSync(path.join(ROOT, 'content/en/stat.md'), 'utf8').replace(/^---[\s\S]*?\n---\n/, '')) + section('en'); const toc = [...h.matchAll(/<h2 id="(s\d+)">(.*?)<\/h2>/g)];
   page({ ref: 'en/stat', nav: 'stat', title: 'Privacy Policy Statement', body: ({ head }) => `${band(head, '6', 'Policy')}<main id="main" class="wrap policy"><nav aria-label="Contents"><ul>${toc.map((t) => `<li><a href="#${t[1]}">${t[2]}</a></li>`).join('')}</ul></nav><article class="prose">${h}</article></main>` });
   if (PREVIEW) page({ ref: 'en/contact', nav: 'contact', title: 'Contact', body: ({ head }) => `${band(head, '8', 'Contact')}
 <main id="main" class="wrap contact"><p class="note">This is a sample screen. Nothing you enter is sent.</p><form id="contact-form" novalidate>
