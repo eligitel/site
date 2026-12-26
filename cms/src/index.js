@@ -1,5 +1,5 @@
 // 記事管理のサーバー。画面が何を送ってきても、だれが何をしてよいかは、ここで最後に決める
-import { RuleError, KINDS, can, turn, create, edit, addPhoto, act, missing, SITES, HOME, siteId, siteOf, sitesFor, mayUse, isSite } from '../public/shared/rules.js';
+import { RuleError, KINDS, can, turn, create, edit, addPhoto, act, missing, SITES, HOME, JOB, siteId, siteOf, sitesFor, mayUse, isSite } from '../public/shared/rules.js';
 import { files, paths, key, mark, photoFile, bodyMd, approvalPath, approvalText } from '../public/shared/article.js';
 import * as auth from './auth.js';
 import { send } from './mail.js';
@@ -11,7 +11,7 @@ import { Oops, random, jst, unb64, sign } from './util.js';
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const HEAD = { 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000', 'X-Robots-Tag': 'noindex, nofollow', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
-const BUSY = 120e3;
+const BUSY = 120e3, SUBMIT = '確認をお願いした'; // SUBMIT は rules.js の submit の記録の言葉
 
 /* ---------- 記事の出し入れ ---------- */
 // eligitel のほかの記事は、ファイル名の列に「jusa:20261224」のようにサイトの名前を付けて入れる（同じ日付でも重ならない。前の版の表のまま使える）
@@ -122,11 +122,15 @@ async function step(env, u, id, { name, rev, note = '', version }) {
 // 次の番の人へ知らせる。送れなくても流れは止めず、画面で「直接知らせて」と伝える
 async function tell(env, u, a, name, note) {
   if (!['submit', 'ask', 'back'].includes(name)) return null;
-  const S = siteId(a) === HOME ? '' : `（${siteOf(a).name}）`, T = a.ja.title, [subject, text] = { submit: [`確認のお願い${S}：${T}`, `${u.name}さんが「${T}」の確認をお願いしています。`], ask: [`承認のお願い${S}：${T}`, `${u.name}が「${T}」の承認をお願いしています。日本語と英語がそろっています。`], back: [`戻ってきました${S}：${T}`, `${u.name}から「${T}」が戻りました。\n\n理由：${note}`] }[name];
-  // 記事の本文もメールに入れる（こうじさんのお返事を待って、MAIL_BODY で入れる）
-  const full = env.MAIL_BODY === 'on' && name !== 'back' ? `\n\n----\n${a.date}\n${T}\n\n${bodyMd(a, 'ja', () => '写真').replace(/!\[([^\]]*)\]\(写真\)/g, (_, t) => `［写真${t ? `：${t}` : ''}］`)}\n----` : '';
+  const site = siteOf(a).name, T = a.ja.title, S = { submit: '確認のお願い', ask: '承認のお願い', back: '戻ってきました' }[name], link = `${env.ORIGIN}/#a-${a.id}`;
+  let text = name === 'back' ? `${u.name}から「${T}」が戻りました。\n\n理由：${note}\n\n${link}` : '';
+  if (!text) { // 記事管理を開かなくても読めるように、記事の中身も入れる
+    const by = name === 'submit' ? u.name : (await env.DB.prepare('SELECT name FROM log WHERE article = ? AND act = ? ORDER BY at DESC, id DESC LIMIT 1').bind(a.id, SUBMIT).first())?.name || (a.owner === 'checker' ? u.name : '');
+    const kind = siteOf(a).cats?.[a.cat] || KINDS[a.kind], part = (l, h) => `■ ${h}\n${a[l].title}${a.kind === 'job' ? JOB.map(([k, n]) => a[l][k] && `\n${n}：${a[l][k]}`).filter(Boolean).join('') : ''}\n\n${bodyMd(a, l, () => '写真').replace(/!\[([^\]]*)\]\(写真\)/g, (_, t) => `［写真${t ? `：${t}` : ''}］`)}`;
+    text = `${name === 'submit' ? `${u.name}さんが、記事の確認をお願いしています。` : `${u.name}が、記事の承認をお願いしています。日本語と英語がそろっています。`}\n\n${link}\n\nサイト：${site}\n題名：${T}\n${by ? `書いた人：${by}\n` : ''}日付：${a.date}\n分類：${kind}\n写真：${a.photos.length}枚\n\n${part('ja', '日本語')}${name === 'ask' ? `\n\n${part('en', '英語')}` : ''}`;
+  }
   const to = await env.DB.prepare('SELECT email, role, sites FROM users WHERE role = ? AND active = 1 AND email <> ?').bind(turn(a), u.email).all();
-  const sent = await Promise.allSettled(to.results.filter((p) => mayUse(p, siteId(a))).slice(0, 20).map((p) => send(env, p.email, subject, `${text}\n\n${env.ORIGIN}/#a-${a.id}${full}\n`)));
+  const sent = await Promise.allSettled(to.results.filter((p) => mayUse(p, siteId(a))).slice(0, 20).map((p) => send(env, p.email, `[${site}] ${S}：${T}`, `${text}\n`)));
   sent.filter((s) => s.status === 'rejected').forEach((s) => console.error(s.reason.message)); return sent.length > 0 && sent.every((s) => s.status === 'fulfilled');
 }
 async function pushPhoto(env, u, pid) {
