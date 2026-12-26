@@ -38,3 +38,5 @@ export function makeMd({ link = (u) => u, image = () => '' } = {}) {
   }
   return md;
 }
+// 「| 項目 | 内容 |」の形で続く行を表にする（JUSA と ETOC のサイトの組み立てと同じ見え方）
+export const withTables = (md) => (src, o) => src.split(/\n\n(?=\|)|(?<=\|)\n\n/).map((b) => { if (!b.startsWith('|')) return md(b, o); const c = b.split('\n').map((r) => r.replace(/^\||\|\s*$/g, '').split('|').map((x) => x.trim())).filter((r) => !r.every((x) => /^:?-+:?$/.test(x))); return `<div class="tw"><table>${c.map((r, i) => `<tr>${r.map((x) => (c.length > 1 && !i ? `<th scope="col">${esc(x)}</th>` : `<td>${md(x, o).replace(/^<p>|<\/p>$/g, '')}</td>`)).join('')}</tr>`).join('')}</table></div>`; }).join('\n');

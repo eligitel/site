@@ -1,9 +1,11 @@
 // 記事を、サイトの元になるファイル（Markdown）にする
-import { photoAt, jobText } from './rules.js';
+import { photoAt, jobText, siteId, HOME } from './rules.js';
 export const DIR = { news: 'news', post: 'post', job: 'jobs' };
 const one = (s) => String(s ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
 // 写真のファイルの場所（static/images/ から見たもの）
 export const photoPath = (a, p) => p.path || `${DIR[a.kind]}/${a.meta.file}-${p.id}.jpg`;
+// 新しい写真を置く場所（リポジトリの中）。eligitel のほかは static/photos/ に並べて置く
+export const photoFile = (a, p) => (siteId(a) === HOME ? `static/images/${photoPath(a, p)}` : `static/photos/${photoPath(a, p).split('/').pop()}`);
 const alt = (s) => one(s).replace(/\]/g, '］').replace(/\[/g, '［');
 
 // ［写真1］を写真に替え、本文に出てこない写真は下に並べる
@@ -13,8 +15,15 @@ export function bodyMd(v, lang, path) {
   const rest = v.photos.map((_, i) => i).filter((i) => !used.has(i)).map(pic);
   return [body, ...rest].join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+// 見たままの改行を、行の終わりの空白2つで表す（eligitel のほかのサイトの書き方。組み立てのほうは変えなくてよい）
+export const BLOCK = /^(#{1,4}\s|\s*([-*]|\d+\.)\s|!\[|\|)/;
+export const breaks = (s) => { const L = s.split('\n'); return L.map((l, i) => (l.trim() && L[i + 1]?.trim() && !BLOCK.test(l) && !BLOCK.test(L[i + 1]) ? `${l}  ` : l)).join('\n'); };
 const PASS = ['id', 'source', 'updated'];
 export function files(a, v) {
+  if (siteId(a) !== HOME) { // 1本1ファイル。英語にも日付と分類を書く（読む人が見くらべやすいように）
+    const m = a.meta, make = (l) => `---\n${[['title', v[l].title], ['date', v.date], ['cat', v.cat], ['at', m.at]].filter(([, t]) => one(t)).map(([k, t]) => `${k}: ${one(t)}`).join('\n')}\n---\n${breaks(bodyMd(v, l, (p) => photoPath(a, p)))}\n`;
+    return { [`content/news/${m.file}.md`]: make('ja'), [`content/en/news/${m.file}.md`]: make('en') };
+  }
   const d = DIR[a.kind], m = a.meta, job = a.kind === 'job', path = (p) => photoPath(a, p);
   const make = (l) => {
     const x = v[l], h = [['title', x.title], ['subtitle', job ? '' : x.sub], ['date', v.date], ['slug', m.slug], ['breaks', 'yes'], ...PASS.map((k) => [k, m[k]])];

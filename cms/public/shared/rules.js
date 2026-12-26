@@ -2,6 +2,8 @@
 // 下書き(draft) → 確認待ち(check) → 承認待ち(approve) → 公開中(live)。取り下げ(off)
 // 人は { email, name, role }。役割は writer（窓口チーム）、checker（確認と英訳）、approver（承認）
 // 承認する人も自分で書ける。そのときも、確認と英訳を通ってから承認になる
+import { siteOf, siteId, mayUse, SITES, HOME } from './sites.js';
+export { SITES, HOME, siteOf, siteId, mayUse, sitesFor, isSite } from './sites.js';
 export const KINDS = { news: 'お知らせ', post: 'Eligitelの日常', job: '採用' };
 export const STATES = { draft: '下書き', check: '確認待ち', approve: '承認待ち', live: '公開中', off: '取り下げ' };
 export const ROLES = { writer: '下書きを書く', checker: '確認と英訳', approver: '承認して公開' };
@@ -73,7 +75,9 @@ export function missing(a, lang) {
   a.photos.forEach((p, i) => { if (!p.path && !clean(p[lang])) out.push([`${lang}-photo-${p.id}`, `${i + 1}枚目の写真の${L}説明`]); });
   for (const n of new Set(a[lang].body.split('\n').map(photoAt))) if (n > a.photos.length) out.push([`${lang}-body`, `${L}本文の${token(n)}に合う写真`]);
   if (/\]\((https?:\/\/)?\)/.test(a[lang].body)) out.push([`${lang}-body`, `${L}本文のリンクの行き先`]);
+  const no = siteOf(a).never; if (no) for (const f of ['title', 'body']) if (a[lang][f].toLowerCase().includes(no)) out.push([`${lang}-${f}`, `${L}${names[f]}の「${no}」を「${no.slice(4)}」に直す（wwwは付けない）`]);
   if (lang === 'ja' && !realDate(a.date)) out.push(['date', '日付']);
+  if (lang === 'ja' && siteOf(a).cats && !siteOf(a).cats[a.cat]) out.push(['cat', '分類を選ぶ']);
   if (a.kind === 'job' && lang === 'ja') out.push(...lacking(a)); if (a.kind === 'job' && lang === 'en' && ADDRESS.test(a.en.place)) out.push(['en-place', '英語の勤務地は市区町村まで（番地を消す）']);
   return out;
 }
@@ -85,6 +89,7 @@ export function blockers(a) { // 承認へ進めない理由
 
 // 窓口チームの下書きは、チームのだれでも続きを書ける（owner は人ではなく役割）
 export function can(u, a, act) {
+  if (!mayUse(u, siteId(a))) return false;
   const r = u?.role, mine = a.owner === r, s = a.state, writes = r === 'writer' || r === 'approver';
   switch (act) {
     case 'edit': return (s === 'draft' && (mine || r === 'checker')) || (s === 'check' && r === 'checker');
@@ -101,18 +106,18 @@ export function can(u, a, act) {
     default: return false;
   }
 }
-export const kindsFor = (u) => ({ writer: ['news', 'post', 'job'], checker: ['news', 'post', 'job'], approver: ['news', 'post', 'job'] }[u?.role] || []);
+export const kindsFor = (u, site = HOME) => (['writer', 'checker', 'approver'].includes(u?.role) && mayUse(u, site) ? SITES[site].kinds : []);
 // いま動く番の役割
 export const turn = (a) => ({ draft: a.owner, check: 'checker', approve: 'approver' }[a.state] || null);
 
 const CONTENT = ['date', 'ja', 'en', 'photos', 'open'];
-const shot = (a, by, at) => copy({ kind: a.kind, ...Object.fromEntries([...CONTENT, ...(a.job ? ['job'] : [])].map((k) => [k, a[k]])), by, at });
-const refill = (a, v) => { for (const k of CONTENT) a[k] = copy(v[k]); if (v.job) a.job = copy(v.job); else delete a.job; a.enFor = stamp(a); a.back = null; };
+const shot = (a, by, at) => copy({ kind: a.kind, ...Object.fromEntries([...CONTENT, ...(a.job ? ['job'] : []), ...(a.cat === undefined ? [] : ['cat'])].map((k) => [k, a[k]])), by, at });
+const refill = (a, v) => { for (const k of CONTENT) a[k] = copy(v[k]); if (v.job) a.job = copy(v.job); else delete a.job; if (v.cat !== undefined) a.cat = v.cat; a.enFor = stamp(a); a.back = null; };
 
 const blank = () => Object.fromEntries(TEXT.map((k) => [k, '']));
-export function create(u, kind, id, today) {
-  if (!kindsFor(u).includes(kind)) fail('この種類の記事は作れません', [], 403);
-  return { id, kind, state: 'draft', rev: 1, owner: u.role, date: today, ja: blank(), en: blank(), photos: [], open: true, enFor: '', back: null, live: null, meta: {}, ...(kind === 'job' ? { job: blankJob() } : {}) };
+export function create(u, kind, id, today, site = HOME) {
+  if (!Object.hasOwn(SITES, site) || !kindsFor(u, site).includes(kind)) fail('この種類の記事は作れません', [], 403);
+  return { id, kind, state: 'draft', rev: 1, owner: u.role, date: today, ja: blank(), en: blank(), photos: [], open: true, enFor: '', back: null, live: null, meta: {}, ...(kind === 'job' ? { job: blankJob() } : {}), ...(site === HOME ? {} : { site }), ...(SITES[site].cats ? { cat: '' } : {}) };
 }
 
 // change は画面から届くので、知っている項目と長さだけを受け取る
@@ -121,6 +126,7 @@ export function edit(a0, u, change) {
   if (!can(u, a0, 'edit')) fail('いまは直せません', [], 403);
   const a = copy(a0), en = u.role === 'checker', langs = en ? ['ja', 'en'] : ['ja'];
   if ('date' in change) a.date = text(change.date, 10);
+  if ('cat' in change && siteOf(a).cats) { const c = text(change.cat, 40); if (c && !siteOf(a).cats[c]) fail('送られた内容の形が違います', [], 400); a.cat = c; }
   if ('open' in change) a.open = change.open === true;
   if (change.job && a.kind === 'job') { a.job = { ...blankJob(), ...a.job }; for (const k of Object.keys(a.job)) if (k in change.job) { const v = text(change.job[k], MAX[k] || 40).replace(/\n/g, ' ').trim(); a.job[k] = ['min', 'max', 'zip', 'until'].includes(k) ? v.normalize('NFKC').replace(k === 'zip' ? /〒|\s/g : /[,、円\s]/g, '') : v; } }
   for (const l of langs) if (change[l]) for (const k of TEXT) if (k in change[l]) a[l][k] = k === 'body' ? text(change[l][k], MAX.body) : text(change[l][k], MAX[k]).replace(/\n/g, ' ');
