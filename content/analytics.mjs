@@ -1,6 +1,6 @@
 // 「ポリシー」のページの3節（/stat と /en/stat）。計測を足す、外す、送り先を変えるときは、ここも同じ日に直す
 // Google アナリティクスの計測番号（G-…）。空のあいだは Google の計測なしで、3節は lead0 と not0 の文になり、Google の項目（ga: 1）は出ない
-export const GA_ID = '';
+export const GA_ID = 'G-2BK4TZVDJY';
 const G = 'https://policies.google.com/technologies/partner-sites', O = 'https://tools.google.com/dlpage/gaoptout', C = 'https://www.cloudflare.com/privacypolicy/';
 const a = (u, t) => `<a href="${u}" rel="noopener">${t}</a>`;
 export const COOK = {
