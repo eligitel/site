@@ -6,34 +6,42 @@ const HERE = path.dirname(new URL(import.meta.url).pathname), CMS = path.join(HE
 export const ORIGIN = 'https://cms.test', WWW = 'https://www.test';
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const ed = crypto.generateKeyPairSync('ed25519'), APPROVE_KEY = ed.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'), APPROVE_PUB = ed.publicKey.export({ type: 'spki', format: 'pem' });
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 
-export async function world({ seed = false, mail = true, blank = false, env = {}, users = [['writer@example.com', '窓口一', 'writer'], ['writer2@example.com', '窓口二', 'writer'], ['checker@example.com', '確認担当', 'checker'], ['approver@example.com', '承認担当', 'approver']] } = {}) {
-  const w = { mails: [], google: { email: '' }, fail: {}, grant: {}, calls: [], version: {}, claims: {} };
+export async function world({ seed = false, mail = true, blank = false, env = {}, others = {}, users = [['writer@example.com', '窓口一', 'writer'], ['writer2@example.com', '窓口二', 'writer'], ['checker@example.com', '確認担当', 'checker'], ['approver@example.com', '承認担当', 'approver']] } = {}) {
+  const w = { mails: [], google: { email: '' }, fail: {}, www: {}, grant: {}, calls: [], version: {}, claims: {} };
   /* 見せかけのGitHub */
-  const sha = (s) => crypto.createHash('sha1').update(s).digest('hex'), git = w.git = { blobs: new Map(), trees: new Map(), commits: new Map(), ref: '', log: [] };
-  const tree = (m) => { const id = sha(JSON.stringify([...m].sort())); git.trees.set(id, m); return id; }, blob = (b) => { const id = sha(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])); git.blobs.set(id, b); return id; };
-  git.commit = (m, message, parents) => { const id = sha(m + message + parents); git.commits.set(id, { tree: m, message, parents }); return id; };
-  git.files = () => git.trees.get(git.commits.get(git.ref).tree); git.read = (p) => { const s = git.files().get(p); return s && git.blobs.get(s); };
-  git.push = (p, text, message) => { const m = new Map(git.files()); m.set(p, blob(Buffer.from(text))); git.ref = git.commit(tree(m), message, [git.ref]); };
-  const first = new Map(); if (seed) for (const d of ['content', 'static/images']) for (const f of fs.readdirSync(path.join(SITE, d), { recursive: true })) { const p = path.join(SITE, d, f); if (fs.statSync(p).isFile()) first.set(`${d}/${f}`, blob(fs.readFileSync(p))); }
-  first.set('approvals/key.pub', blob(Buffer.from(APPROVE_PUB))); if (seed) first.set('approvals/base.json', blob(Buffer.from(JSON.stringify(base()))));
-  git.ref = git.commit(tree(first), 'はじめ', []);
+  const sha = (s) => crypto.createHash('sha1').update(s).digest('hex'), repos = w.repos = {};
+  const makeGit = (dir, dirs, extra) => {
+    const git = { blobs: new Map(), trees: new Map(), commits: new Map(), dirs: new Map(), ref: '', log: [], dir };
+    const tree = git.tree = (m) => { const id = sha(JSON.stringify([...m].sort())); git.trees.set(id, m); return id; }, blob = git.blob = (b) => { const id = sha(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])); git.blobs.set(id, b); return id; };
+    git.commit = (m, message, parents) => { const id = sha(m + message + parents); git.commits.set(id, { tree: m, message, parents }); return id; };
+    git.files = () => git.trees.get(git.commits.get(git.ref).tree); git.read = (p) => { const s = git.files().get(p); return s && git.blobs.get(s); };
+    git.push = (p, text, message) => { const m = new Map(git.files()); if (text === null) m.delete(p); else m.set(p, blob(Buffer.from(text))); git.ref = git.commit(tree(m), message, [git.ref]); };
+    // フォルダーの一覧。番号は「どの木の、どのフォルダーか」から作る
+    git.list = (id) => { const [t, at] = git.trees.has(id) ? [id, ''] : git.dirs.get(id) || []; if (!t) return null; const out = new Map(); for (const [p, s] of git.trees.get(t)) if (p.startsWith(at)) { const [h, ...rest] = p.slice(at.length).split('/'); if (!rest.length) out.set(h, { path: h, type: 'blob', sha: s }); else { const d = sha(`${t} ${at}${h}/`); git.dirs.set(d, [t, `${at}${h}/`]); out.set(h, { path: h, type: 'tree', sha: d }); } } return [...out.values()]; };
+    const first = new Map(); for (const d of dirs) for (const f of fs.readdirSync(path.join(dir, d), { recursive: true })) { const p = path.join(dir, d, f); if (fs.statSync(p).isFile()) first.set(`${d}/${f}`, blob(fs.readFileSync(p))); }
+    for (const [p, t] of Object.entries(extra)) first.set(p, blob(Buffer.from(t))); git.ref = git.commit(tree(first), 'はじめ', []); return git;
+  };
+  const git = w.git = repos['eligitel/site'] = makeGit(SITE, seed ? ['content', 'static/images'] : [], { 'approvals/key.pub': APPROVE_PUB, ...(seed ? { 'approvals/base.json': JSON.stringify(base()) } : {}) });
+  for (const [s, dir] of Object.entries(others)) repos[`eligitel/${s}-site`] = makeGit(dir, ['content/news', 'content/en/news'], {});
   const github = async (req, u) => {
     const auth = (req.headers.get('Authorization') || '').replace('Bearer ', ''), p = u.pathname; if (w.fail.github) return json({ message: 'down' }, 503); if (!req.headers.get('User-Agent')) return json({}, 403);
-    if (p === '/app/installations/77/access_tokens') { const [h, b, s] = auth.split('.'); if (!crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(s, 'base64url'))) return json({ message: 'bad jwt' }, 401); const c = JSON.parse(Buffer.from(b, 'base64url')); if (c.iss !== '123' || c.exp - c.iat > 660) return json({}, 401); w.scope = await req.json(); return json({ token: 'ghs_x', expires_at: new Date(Date.now() + 36e5).toISOString() }, 201); }
+    if (p === '/app/installations/77/access_tokens') { const [h, b, s] = auth.split('.'); if (!crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(s, 'base64url'))) return json({ message: 'bad jwt' }, 401); const c = JSON.parse(Buffer.from(b, 'base64url')); if (c.iss !== '123' || c.exp - c.iat > 660) return json({}, 401); w.scope = await req.json(); if (w.scope.repositories.some((r) => !repos[`eligitel/${r}`] || w.apart?.includes(r))) return json({}, 422); return json({ token: `ghs_${w.scope.repositories[0]}`, expires_at: new Date(Date.now() + 36e5).toISOString() }, 201); }
     const signed = () => { const [h, b, g] = auth.split('.'); return g && crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(g, 'base64url')) && JSON.parse(Buffer.from(b, 'base64url')).iss === '123'; };
     if (p === '/app-manifests/abc123/conversions' && !w.used) { w.used = true; return json({ id: 123, slug: 'eligitel-cms-x', pem: privateKey }, 201); }
     if (p === '/repos/eligitel/site/installation') return !signed() ? json({}, 401) : w.installed ? json({ id: 77, repository_selection: 'selected', permissions: { contents: 'write', metadata: 'read' }, ...w.installed }) : json({}, 404);
-    if (auth !== 'ghs_x' || !p.startsWith('/repos/eligitel/site/')) return json({}, 401); const q = p.slice(21), body = req.method === 'GET' ? null : await req.json(); w.calls.push(`${req.method} ${q}`);
+    const rp = /^\/repos\/(eligitel\/([\w-]+))\/(.*)$/.exec(p); if (!rp || auth !== `ghs_${rp[2]}` || !repos[rp[1]]) return json({}, 401); const git = repos[rp[1]], { tree, blob } = git, q = rp[3], body = req.method === 'GET' ? null : await req.json(); w.calls.push(`${req.method} ${q}`);
     if (q === 'git/ref/heads/main') return json({ object: { sha: git.ref } });
     if (q.startsWith('git/commits/')) return json({ tree: { sha: git.commits.get(q.slice(12)).tree } });
+    if (q.startsWith('git/trees/')) { const L = git.list(q.slice(10)); return L ? json({ tree: L }) : json({}, 404); }
+    if (q.startsWith('git/blobs/')) { const b = git.blobs.get(q.slice(10)); return b ? new Response(b) : json({}, 404); }
     if (q === 'git/blobs') return json({ sha: blob(Buffer.from(body.content, 'base64')) }, 201);
     if (q === 'git/trees') { const m = new Map(git.trees.get(body.base_tree)); for (const t of body.tree) { if (t.sha === null) { if (!m.has(t.path)) return json({ message: 'no path' }, 422); m.delete(t.path); } else { const s = t.sha || blob(Buffer.from(t.content)); if (!git.blobs.has(s)) return json({ message: 'no blob' }, 422); m.set(t.path, s); } } return json({ sha: tree(m) }, 201); }
     if (q === 'git/commits') return json({ sha: git.commit(body.tree, body.message, body.parents) }, 201);
     if (q === 'git/refs/heads/main') { if (w.race) { const r = w.race; w.race = null; r(); } if (git.commits.get(body.sha).parents[0] !== git.ref) return json({ message: 'not fast forward' }, 422); git.ref = body.sha; git.log.push(git.commits.get(body.sha).message); return json({}); }
-    if (q.startsWith('contents/')) { const b = git.read(decodeURIComponent(q.slice(9))); return !b ? json({}, 404) : /raw/.test(req.headers.get('Accept')) ? new Response(b) : json({ type: 'file' }); }
+    if (q.startsWith('contents/')) { const b = git.read(decodeURIComponent(q.slice(9))); return !b ? json({}, 404) : /raw/.test(req.headers.get('Accept')) ? new Response(b) : json({ type: 'file', sha: git.files().get(decodeURIComponent(q.slice(9))) }); }
     return json({}, 404);
   };
   const out = async (req) => {
@@ -44,6 +52,7 @@ export async function world({ seed = false, mail = true, blank = false, env = {}
     if (u.host === 'gmail.googleapis.com') { if (w.fail.mail) return json({}, 500); if (req.headers.get('Authorization') !== 'Bearer mt') return json({}, 401); const raw = Buffer.from((await req.json()).raw, 'base64url').toString(), [h, b] = raw.split('\r\n\r\n'); w.mails.push({ head: h, to: /^To: <(.*)>$/m.exec(h)[1], subject: h.match(/^Subject: ([\s\S]*?)\r\n(?! )/m)[1].split(/\r\n /).map((x) => Buffer.from(/B\?(.*)\?=/.exec(x)[1], 'base64').toString()).join(''), text: Buffer.from(b, 'base64').toString() }); return json({ id: '1' }); }
     if (u.host === 'api.github.com') return github(req, u);
     if (u.origin === WWW && u.pathname === '/version.json') return json(w.version);
+    if (w.www[u.origin]) { const f = path.join(w.www[u.origin], u.pathname); return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' } }) : new Response('なし', { status: 404 }); }
     return json({ unexpected: req.url }, 599);
   };
   const seeds = blank ? await pieces() : [];
@@ -66,7 +75,9 @@ export async function world({ seed = false, mail = true, blank = false, env = {}
   if (mail && !blank) await w.connect();
   // リポジトリの今の中身からサイトを組み立て、公開先に置く
   w.deploy = () => { const t = w.site ||= fs.mkdtempSync(path.join(os.tmpdir(), 'site-')); for (const d of ['src', 'cms/public/shared', 'static/fonts', 'static/logo.svg', 'build.mjs']) fs.cpSync(path.join(SITE, d), path.join(t, d), { recursive: true }); for (const d of ['content', 'approvals', 'dist']) fs.rmSync(path.join(t, d), { recursive: true, force: true }); fs.rmSync(path.join(t, 'static/images'), { recursive: true, force: true }); for (const [p, s] of git.files()) { fs.mkdirSync(path.dirname(path.join(t, p)), { recursive: true }); fs.writeFileSync(path.join(t, p), git.blobs.get(s)); } execFileSync('node', ['build.mjs'], { cwd: t, stdio: 'pipe', env: { ...process.env, CF_PAGES: '1' } }); w.version = JSON.parse(fs.readFileSync(path.join(t, 'dist/version.json'))); return path.join(t, 'dist'); };
-  w.end = async () => { await mf.dispose(); if (w.site) fs.rmSync(w.site, { recursive: true, force: true }); };
+  // ほかのサイトの GitHub の中身で、そのサイトを本当に組み立てて公開先に置く
+  w.deployTo = (site, url, env = {}) => { const g = repos[`eligitel/${site}-site`], t = w.temps[site] ||= fs.mkdtempSync(path.join(os.tmpdir(), `${site}-`)); fs.cpSync(fs.realpathSync(g.dir), t, { recursive: true, filter: (f) => !/[/\\](dist|\.git|node_modules)$/.test(f) }); for (const d of ['content/news', 'content/en/news']) fs.rmSync(path.join(t, d), { recursive: true, force: true }); for (const [p, s] of g.files()) { fs.mkdirSync(path.dirname(path.join(t, p)), { recursive: true }); fs.writeFileSync(path.join(t, p), g.blobs.get(s)); } execFileSync('node', ['build.mjs'], { cwd: t, stdio: 'pipe', env: { ...process.env, ...env } }); return (w.www[url] = path.join(t, 'dist')); };
+  w.temps = {}; w.end = async () => { for (const t of Object.values(w.temps)) fs.rmSync(t, { recursive: true, force: true }); await mf.dispose(); if (w.site) fs.rmSync(w.site, { recursive: true, force: true }); };
   return w;
 }
 // 小さなJPEG。exif: true なら撮影場所などが入る部分を付ける

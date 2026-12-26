@@ -48,5 +48,5 @@ test('いまサイトにある求人を取り込むと、条件も同じにな�
   const j = [...articles()].filter((x) => x.a.kind === 'job').map((x) => x.a), g = (s) => j.find((a) => a.meta.slug === s); const p = g('iwaki/consultant-part-time'), m = g('iwaki/business-operations-manager');
   assert.deepEqual(lacking(p, '2026-12-25'), []); assert.deepEqual(lacking(m, '2026-12-25'), []); assert.deepEqual([p.job.min, p.job.max, m.job.min, m.job.max, m.meta.posted, m.meta.ident], ['1300', '', '300000', '370000', '2026-12-24', 'iwaki-manager-2026']);
   for (const a of [p, m]) { const s = build(files(a, a.live)), was = build({}); assert.deepEqual(s.ld(`jobs/${a.meta.slug}/index.html`), was.ld(`jobs/${a.meta.slug}/index.html`)); s.end(); was.end(); }
-  assert.deepEqual(lacking(g('policyresearcher'), '2026-12-25').map((x) => x[0]), ['job-employ', 'job-pref', 'job-city', 'job-unit', 'job-min']);
+  assert.deepEqual(lacking(j.find((a) => !a.job.employ), '2026-12-25').map((x) => x[0]), ['job-employ', 'job-pref', 'job-city', 'job-unit', 'job-min']);
 });
