@@ -81,10 +81,11 @@
       }
       return q;
     };
-    // s = jω は手前の断面の線の下、2つの山のあいだの谷に添える。白い波形にもかからない高さまで下げる
+    // s = jω は青い線（手前の断面）の説明なので、線と同じ青で、線の右端のすぐ上に添える（下は白い波形にかかる）。字の幅の中でいちばん高い線の、さらに上に置いて重ねない
     const label = () => {
-      const w = tag.offsetWidth * HALF, h = tag.offsetHeight * HALF, z = Math.sqrt(P[0].f * P[1].f), x = Math.max(edge, Math.min(px(z, 0) - w / 2, W - 6 - w)), y = Math.max(py(high(mag(0, z)), 0) + 7, mid() + H * 0.1);
-      tag.style.transform = `translate(${x.toFixed(1)}px,${Math.min(y, H - h - 2).toFixed(1)}px) scale(${HALF})`;
+      const w = tag.offsetWidth * HALF, h = tag.offsetHeight * HALF, x = W - w - (W < 760 ? 6 : 16); let y = H;
+      for (let i = -1; i <= 9; i++) y = Math.min(y, py(high(mag(0, hzAt(x + w * i / 8, 0))), 0));
+      tag.style.transform = `translate(${x.toFixed(1)}px,${Math.max(2, y - h - (W < 760 ? 4 : 7)).toFixed(1)}px) scale(${HALF})`;
     };
     const path = (q) => { c.beginPath(); q.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); };
     const wave = (p, x) => { const t = (x / W) * (W < 760 ? 0.0065 : 0.011), r = 2 * Math.PI; return (Math.exp(-r * p[1] * t) * Math.sin(r * p[0] * t) + Math.exp(-r * p[3] * t) * Math.sin(r * p[2] * t)) / 2; };
