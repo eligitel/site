@@ -6,5 +6,9 @@
   "preview_urls": false,
   // 公開先は https://eligitel.com（Cloudflare の画面の Domains で eligitel.com/* をつないである）
   "build": { "command": "node build.mjs" },
-  "assets": { "directory": "./dist", "html_handling": "drop-trailing-slash", "not_found_handling": "404-page" }
+  // ページがない住所だけが worker に来る。404-page にすると来なくなり、短縮URLが動かない（404 のページは worker/links.js が出す）
+  "main": "worker/index.js",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "html_handling": "drop-trailing-slash", "not_found_handling": "none" },
+  // 短縮URLの問い合わせ先。記事管理（cms/）の src/main.js の Links
+  "services": [{ "binding": "LINKS", "service": "eligitel-cms", "entrypoint": "Links" }]
 }
