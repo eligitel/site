@@ -1,9 +1,9 @@
 ---
 title: Telecom Business Analyst (JP/EN)
-place: 日本、東京都港区
-location: Tokyo
+place: リモートワーク
+location: Remote
 jobtype: Full Time
-updated: 2026-12-21
+updated: 2026-12-29
 slug: business-analyst
 source: https://www.eligitel.com/jobs/business-analyst
 apply: mailto:hr+web@eligitel.com?subject=Job%20Apply
