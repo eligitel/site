@@ -2,6 +2,7 @@
 import { KINDS, STATES, MAX, EMPLOY, UNIT, PREF, blankJob, jobText, lacking, unsaid, today, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken, SITES, HOME, siteId, siteOf, sitesFor, mayUse } from './shared/rules.js';
 import { bodyMd } from './shared/article.js';
 import { makeMd, withTables } from './shared/md.js';
+import { linksScreen } from './links.js';
 
 const $ = (s, r = document) => r.querySelector(s), main = $('#main'), dlg = $('#dlg');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -244,7 +245,7 @@ function users(L) {
 }
 
 /* ---------- 画面の切り替え ---------- */
-const top = () => { $('#me').innerHTML = `<span>${esc(me.name)}</span>${me.role === 'approver' ? '<button type="button" id="users">使う人</button>' : ''}<button type="button" id="logout">ログアウト</button>`; };
+const top = () => { $('#me').innerHTML = `<span>${esc(me.name)}</span><button type="button" id="links">短縮URL</button>${me.role === 'approver' ? '<button type="button" id="users">使う人</button>' : ''}<button type="button" id="logout">ログアウト</button>`; };
 const fresh = (f, stay) => { f(); if (!stay) { scrollTo(0, 0); main.focus({ preventScroll: true }); } };
 async function list(told) {
   const r = await api('GET', 'articles'); items = r.items; people = r.people; cur = null; wait = null; stuck = false; view = 'home'; if (!told) info = null; history.replaceState(null, '', '/'); fresh(home); watch();
@@ -272,7 +273,7 @@ const leave = async () => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || dlg.contains(b) || b.disabled) return; const d = b.dataset;
   if (d.open) safe(() => go(d.open)); else if ('home' in d) me && safe(async () => { await leave(); await list(); }); else if (d.filter) { filter = d.filter; shown = 30; keep(home); $(`[data-filter="${filter}"]`).focus({ preventScroll: true }); }
-  else if (d.site) { here = d.site; tab = 'all'; word = ''; shown = 30; try { localStorage.setItem('site', here); } catch { /* なくても動く */ } keep(home); $(`.sites [data-site="${here}"]`).focus({ preventScroll: true }); }
+  else if (d.site) { here = d.site; tab = 'all'; word = ''; shown = 30; try { localStorage.setItem('site', here); } catch { /* なくても動く */ } keep(view === 'links' ? short.draw : home); $(`.sites [data-site="${here}"]`).focus({ preventScroll: true }); }
   else if (d.kind) { tab = d.kind; shown = 30; keep(home); $(`[data-kind="${tab}"]`).focus({ preventScroll: true }); }
   else if (d.lang) { lang = d.lang; keep(reader); $(`[data-lang="${lang}"]`).focus({ preventScroll: true }); }
   else if (d.do) step(d.do, d); else if (d.mark) mark(d.mark, document.getElementById(d.for)); else if (d.put) put(document.getElementById(d.for), token(+d.put));
@@ -286,9 +287,10 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'new' && here !== HOME) safe(async () => { const x = await api('POST', 'articles', { kind: 'news', site: here }); if (tab !== 'all') { const r = await api('PUT', `articles/${x.article.id}`, { rev: x.article.rev, change: { cat: tab } }); x.article.rev = r.rev; } await go(x.article.id); $('#cat')?.focus(); });
   else if (b.id === 'sync') safe(async () => { b.disabled = true; let n = 0, c = 0; for (;;) { const r = await api('POST', 'sync', { site: here }); n += r.added; c += r.changed + r.gone; b.textContent = `読み込んでいます（あと${r.left}件）`; if (!r.left) break; } info = n || c ? `${SITES[here].name}のサイトから、${[n && `${n}件を取り込み`, c && `${c}件を合わせ`].filter(Boolean).join('、')}ました。` : `${SITES[here].name}のサイトと、同じ内容でした。`; await list(true); }).finally(() => { b.disabled = false; });
   else if (b.id === 'new') { const K = kindsFor(me), first = K.includes(tab) ? tab : K[0]; ask('何を書きますか？', `<div class="login"><div class="pick">${K.map((k) => `<label><input type="radio" name="k" value="${k}"${k === first ? ' checked' : ''}>${KINDS[k]}</label>`).join('')}</div></div>`, '書き始める').then((r) => r && safe(async () => { const x = await api('POST', 'articles', { kind: r.kind || first }); await go(x.article.id); $('#ja-title')?.focus(); })); }
-  else if (b.id === 'users') safe(async () => { await leave(); users((await api('GET', 'users')).users); scrollTo(0, 0); }); else if (b.id === 'logout') safe(async () => { await leave(); await api('POST', 'logout'); items = []; cur = null; login(); });
+  else if (b.id === 'links') safe(async () => { await leave(); await short.open(); }); else if (b.id === 'users') safe(async () => { await leave(); users((await api('GET', 'users')).users); scrollTo(0, 0); }); else if (b.id === 'logout') safe(async () => { await leave(); await api('POST', 'logout'); items = []; cur = null; login(); });
   else if (b.id === 'again') api('POST', 'resend').then(() => { $('#ce').textContent = '新しいコードを送りました。'; $('#code').value = ''; $('#code').focus(); }, (x) => (x.again ? login(x.message) : ($('#ce').textContent = x.message)));
 });
+const short = linksScreen({ $, main, esc, api, ask, safe, toast, when, day, fresh, setView: () => { view = 'links'; cur = null; clearTimeout(w); history.replaceState(null, '', '/'); }, on: () => view === 'links', me: () => me, here: () => here, setHere: (s) => { here = s; } });
 async function boot() {
   const h = location.hash.slice(1); if (/^a-[a-z0-9]+$/.test(h)) { after = h.slice(2); try { sessionStorage.setItem('after', after); } catch { /* なくても動く */ } }
   if (h === 'code') { history.replaceState(null, '', '/'); return codeForm(); } if (TOP[h]) { history.replaceState(null, '', '/'); return login(TOP[h]); }
