@@ -1,7 +1,7 @@
 // 記事管理。置くときは npm run release（表の中身を作る → 置く → SECRET を作る）
 {
   "name": "eligitel-cms",
-  "main": "src/index.js",
+  "main": "src/main.js",
   "compatibility_date": "2026-12-01",
   // 同じ Cloudflare にあるサイトの version.json を読むのに要る。ないとエラー 1042 で、サイトに出たかを確かめられない
   "compatibility_flags": ["global_fetch_strictly_public"],

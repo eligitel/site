@@ -30,3 +30,11 @@ CREATE INDEX IF NOT EXISTS sends_email ON sends (email, at);
 -- メールを送るための鍵など。値は暗号にして入れる
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, email TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL);
+-- 短縮URL（src/links.js が、はじめて使うときに自分でも作る）。key は比べるときの形、until は期限の日（空ならなし）
+CREATE TABLE IF NOT EXISTS links (
+  id TEXT PRIMARY KEY, site TEXT NOT NULL, name TEXT NOT NULL, key TEXT NOT NULL, url TEXT NOT NULL,
+  memo TEXT NOT NULL DEFAULT '', until TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, rev INTEGER NOT NULL DEFAULT 1,
+  by_name TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, UNIQUE (site, key)
+);
+-- 短縮URLが使われた回数。日ごと、どのサイトから来たかごと。IPアドレスは残さない
+CREATE TABLE IF NOT EXISTS link_hits (link TEXT NOT NULL, day TEXT NOT NULL, src TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (link, day, src)) WITHOUT ROWID;
