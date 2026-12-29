@@ -14,7 +14,9 @@
     "ORIGIN": "https://eligitel-cms.sota-230.workers.dev",
     "SITE_ORIGIN": "https://eligitel.com",
     "GH_REPO": "eligitel/site",
-    "GH_BRANCH": "main"
+    "GH_BRANCH": "main",
+    // 見回りの記事を承認待ちに入れてよい Apps Script の番号（秘密ではない）。空のあいだは入口が閉じている
+    "INTAKE_AUD": "553466698988-rj4h71rq6qa3dqj2fenjp6uhddn7uiai.apps.googleusercontent.com"
   }
   // 秘密の値。ここには書かない
   //   SECRET … npm run release が作る。だれも見ない
