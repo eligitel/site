@@ -1,0 +1,60 @@
+// 見回りの記事の入口の試験。できるのは「でんわん／報道等の新しい記事を承認待ちに入れること」だけか
+import test, { after, before } from 'node:test'; import assert from 'node:assert/strict'; import crypto from 'node:crypto';
+import { world, ORIGIN } from './world.mjs'; import { same } from '../src/intake.js';
+const C = 'sender@example.com', A = 'approver@example.com', AUD = '123-abc.apps.googleusercontent.com', DID = '見回りから自動で入れた'; let w, boss, n = 0;
+const K = [0, 1].map(() => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })), jwk = (k, kid) => ({ ...k.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
+const users = [[C, 'そうた', 'checker'], [A, 'こうじ', 'approver'], ['writer@example.com', '窓口', 'writer']], b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+const token = (c = {}, h = {}, key = K[0]) => { const t = Math.floor(Date.now() / 1000), s = `${b64({ alg: 'RS256', kid: 'k1', typ: 'JWT', ...h })}.${b64({ iss: 'https://accounts.google.com', aud: AUD, email: C, email_verified: true, sub: `g-${C}`, iat: t, exp: t + 3600, ...c })}`; return `${s}.${crypto.sign('RSA-SHA256', Buffer.from(s), key.privateKey).toString('base64url')}`; };
+const good = (o = {}) => { const i = ++n; return { date: '2026-12-15', ref: `https://www.city.test${i}.lg.jp/kurashi/denwan.html`, found: '困ったときは、でんわんセンターへ', ja: { title: `試験県試験${i}市で、でんわんセンターが紹介されました`, text: `試験${i}市のウェブサイト（2026年12月15日更新）で、でんわんセンターが紹介されました。` }, en: { title: `Denwan Center featured on the Test ${i} City website`, text: `The Denwan Center was featured on the Test ${i} City website (updated December 15, 2026).` }, ...o }; };
+const send = async (o, { t = token(), q = '', x = w, method = 'POST', headers } = {}) => { const r = await x.browser().fetch(`/intake${q}`, { method, headers: headers || { Authorization: `Bearer ${t}` }, ...(method === 'POST' ? { body: typeof o === 'string' ? o : JSON.stringify(o) } : {}) }); return { status: r.status, ...(await r.json()) }; };
+const count = async (x = w) => (await x.db.prepare('SELECT COUNT(*) AS n FROM articles').first()).n, free = () => w.db.prepare('UPDATE log SET at = 0 WHERE act = ?').bind(DID).run();
+before(async () => { w = await world({ users, env: { INTAKE_AUD: AUD, MAIL_ACCOUNT: C } }); w.certs = [jwk(K[0], 'k1')]; boss = await w.as(A); }); after(() => w.end());
+
+test('決まった形の案は、承認待ちに入り、承認する人だけにメールが届く。まだ公開されない', async () => {
+  const j = good(), m = w.mails.length, r = await send(j); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(r.state, 'approve'); assert.equal(r.mail, true);
+  const { article: a, log } = await boss.api('GET', `articles/${r.id}`); assert.deepEqual([a.site, a.kind, a.cat, a.state, a.owner, a.live, a.date, a.photos.length], ['denwan', 'news', 'news', 'approve', 'checker', null, '2026-12-15', 0]);
+  assert.equal(a.ja.body, `${j.ja.text}\n\n掲載箇所は下記よりご覧いただけます。\n\n参照：[${j.ref}](${j.ref})`); assert.equal(a.en.body, `${j.en.text}\n\nYou can see the page at the link below.\n\nReference: [${j.ref}](${j.ref})`);
+  assert.deepEqual(log.map((l) => l.act), ['承認をお願いした', DID]); assert.match(log[1].note, /でんわんセンターへ/); assert.equal(w.mails.length, m + 1); assert.equal(w.mails.at(-1).to, A); assert.match(w.mails.at(-1).subject, /^\[でんわん\] 承認のお願い/); assert.equal(w.git.log.length, 0);
+  assert.equal((await boss.api('POST', `articles/${r.id}/step`, { name: 'back', rev: a.rev, note: '私的報道' })).status, 200, '承認する人は、いつもどおり戻せる'); assert.equal((await send(j)).status, 409, '戻した記事は、もう一度は入らない');
+});
+test('点検だけ（check=1）は、何も書かず、メールも出さない', async () => {
+  const j = good(), c = await count(), m = w.mails.length, r = await send(j, { q: '?check=1' }); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(r.check, true); assert.equal((await send({ ...j, date: 'x' }, { q: '?check=1' })).status, 422);
+  assert.equal(await count(), c); assert.equal(w.mails.length, m); assert.equal((await w.db.prepare('SELECT COUNT(*) AS n FROM log WHERE article = ?').bind(r.id).first()).n, 0); assert.equal((await send(j)).status, 200, '点検のあと、本当に入れられる');
+});
+test('札：別のスクリプト、別の人、期限切れ、にせの署名、署名なしは通らない', async () => {
+  const c = await count(), m = w.mails.length, t = Math.floor(Date.now() / 1000);
+  for (const [why, x] of Object.entries({ 別のスクリプト: token({ aud: 'other.apps.googleusercontent.com' }), 番号なし: token({ aud: '' }), 番号が並び: token({ aud: [AUD] }), 別の人: token({ email: A }), 書く人: token({ email: 'writer@example.com' }), 別のアカウント: token({ email: 'x@evil.example' }), 未確認: token({ email_verified: false }), 期限切れ: token({ exp: t - 1 }), 期限なし: token({ exp: undefined }), 先の札: token({ iat: t + 9999 }), 別の発行元: token({ iss: 'https://evil.example' }), 別の鍵: token({}, {}, K[1]), 知らない鍵: token({}, { kid: 'zz' }), 署名なし: token({}, { alg: 'none' }).replace(/[^.]+$/, ''), HS256: token({}, { alg: 'HS256' }), すり替え: token().replace(/\.[^.]+\./, `.${b64({ iss: 'https://accounts.google.com', aud: AUD, email: C, email_verified: true, iat: t, exp: t + 9e5 })}.`), でたらめ: 'a.b.c', 空: '' })) assert.equal((await send(good(), { t: x })).status, 403, why);
+  assert.equal((await send(good(), { headers: {} })).status, 403); assert.equal((await send(good(), { method: 'GET' })).status, 404); assert.equal(await count(), c); assert.equal(w.mails.length, m, '断った札のメールは出さない'); assert.ok(w.certReads <= 2, `鍵を読みすぎない ${w.certReads}`);
+});
+test('札：前に入った人と別のGoogleアカウント、止めた人、承認する人では動かない', async () => {
+  await w.db.prepare('UPDATE users SET sub = ? WHERE email = ?').bind('g-real', C).run(); assert.equal((await send(good())).status, 403); await free(); assert.equal((await send(good(), { t: token({ sub: 'g-real' }) })).status, 200); await w.db.prepare('UPDATE users SET sub = NULL WHERE email = ?').bind(C).run();
+  await w.db.prepare('UPDATE users SET active = 0 WHERE email = ?').bind(C).run(); assert.equal((await send(good())).status, 403); await w.db.prepare("UPDATE users SET active = 1, role = 'approver' WHERE email = ?").bind(C).run(); assert.equal((await send(good())).status, 403); await w.db.prepare("UPDATE users SET role = 'checker' WHERE email = ?").bind(C).run();
+});
+test('番号を決めていないあいだは、入口ごと閉じている。Googleの鍵が読めないときは入れない', async () => {
+  for (const env of [{}, { INTAKE_AUD: '' }]) { const x = await world({ users, env: { MAIL_ACCOUNT: C, ...env } }); x.certs = w.certs; try { assert.equal((await send(good(), { x })).status, 404); assert.equal((await send(good(), { x, t: token({ aud: '' }) })).status, 404); assert.equal((await send(good(), { x, t: token({ aud: undefined }) })).status, 404); } finally { await x.end(); } }
+  const x = await world({ users, env: { MAIL_ACCOUNT: C, INTAKE_AUD: AUD } }); x.fail.certs = true; try { assert.equal((await send(good(), { x })).status, 503); assert.equal(await count(x), 0); } finally { await x.end(); }
+});
+test('公開、直し、ほかのサイト、ほかの分類の道がない。札はほかの入口では使えない', async () => {
+  const c = await count(); for (const o of [{ site: 'eligitel' }, { site: 'denwan' }, { kind: 'post' }, { cat: 'information' }, { state: 'live' }, { live: {} }, { name: 'publish' }, { id: 'x' }, { photos: [] }, { rev: 1 }]) assert.equal((await send(good(o))).status, 422, JSON.stringify(o));
+  assert.equal(await count(), c); const b = w.browser(), H = { Authorization: `Bearer ${token()}` }; const id = (await w.db.prepare("SELECT id FROM articles WHERE state = 'approve' LIMIT 1").first()).id;
+  for (const [m, p] of [['GET', '/api/articles'], ['GET', '/api/me'], ['POST', '/api/articles'], ['POST', `/api/articles/${id}/step`], ['POST', '/api/users']]) assert.equal((await b.fetch(p, { method: m, headers: H, ...(m === 'POST' ? { body: '{"name":"publish"}' } : {}) })).status, 401, p);
+  for (const p of ['/intake/', '/intake/publish', '/intakes']) assert.notEqual((await b.fetch(p, { method: 'POST', headers: H, body: JSON.stringify(good()) })).status, 200, p); assert.equal(await count(), c); assert.equal(w.git.log.length, 0);
+});
+test('中身：足りないもの、形の違うもの、よけいなリンクや記号は断る', async () => {
+  const c = await count(), g = good(), T = (l, k, v) => ({ ...g, [l]: { ...g[l], [k]: v } }), tomorrow = new Date(Date.now() + 9 * 36e5 + 864e5).toISOString().slice(0, 10);
+  const L = { こわれた形: '{', 空: '', 並び: '[]', 文字: '"x"', 無し: 'null', 日付なし: { ...g, date: '' }, ない日: { ...g, date: '2026-02-30' }, 先の日: { ...g, date: tomorrow }, 古い日: { ...g, date: '2020-01-01' }, 日付の形: { ...g, date: '2026/12/15' }, 参照なし: { ...g, ref: '' }, js: { ...g, ref: 'javascript:alert(1)' }, ftp: { ...g, ref: 'ftp://a.lg.jp/' }, 名前つき: { ...g, ref: 'https://a:b@x.lg.jp/' }, IP: { ...g, ref: 'http://127.0.0.1/' }, 自分: { ...g, ref: 'https://denwan.jp/post/1' }, 自分www: { ...g, ref: 'https://www.denwan.jp/post/1' }, 自分futori: { ...g, ref: 'https://futori.denwan.jp/' }, 記載なし: { ...g, found: '' }, 記載ちがい: { ...g, found: '迷惑電話の相談' },
+    題名なし: T('ja', 'title', ''), 本文なし: T('ja', 'text', ''), 英題なし: T('en', 'title', ''), 英文なし: T('en', 'text', ''), 英語なし: { ...g, en: undefined }, 英語に日本語: T('en', 'text', 'Denwan Center 紹介'), 日本語に英語だけ: T('ja', 'text', 'Denwan Center'), 言葉なし: T('ja', 'title', '紹介されました'), リンク: T('ja', 'text', `${g.ja.text} https://evil.example`), www: T('ja', 'text', `${g.ja.text} www.denwan.jp`), 印: T('ja', 'text', `${g.ja.text}[x](//evil)`), 札: T('ja', 'title', `<img src=x>${g.ja.title}`), 改行: T('ja', 'text', `${g.ja.text}\nもう1行`), メール: T('ja', 'text', `${g.ja.text} a@b.jp`), 写真: T('ja', 'text', `${g.ja.text}［写真1］`), 長い: T('ja', 'text', `でんわんセンター${'あ'.repeat(400)}`), 数字: T('ja', 'title', 5), 大きい: JSON.stringify({ ...g, found: `でんわん${'x'.repeat(3e4)}` }) };
+  for (const [k, o] of Object.entries(L)) { const m = w.mails.length, r = await send(o, { q: `?name=${encodeURIComponent(k)}` }); assert.equal(r.status, 422, `${k} ${JSON.stringify(r)}`); assert.equal(w.mails.length, m + 1, k); assert.equal(w.mails.at(-1).to, C); assert.equal(w.mails.at(-1).subject, `[でんわん] 自動の申請を断りました：${k}`); assert.ok(w.mails.at(-1).text.includes(r.error)); } assert.equal(await count(), c);
+});
+test('同じページは、書き方が違っても、もう一度入らない。まえからある記事のリンクとも見くらべる', async () => {
+  await free(); const j = good({ ref: 'https://www.city.same.lg.jp/a/b.html' }), t = (o) => ({ ...good(), ...o }); assert.equal((await send(j)).status, 200);
+  for (const ref of ['http://city.same.lg.jp/a/b.html', 'https://www.city.same.lg.jp/a/b.html#x', 'https://WWW.City.same.lg.jp/a/b.html/']) assert.equal((await send(t({ ref }))).status, 409, ref);
+  for (const ref of ['https://www.city.same.lg.jp/a/b.htm', 'https://www.city.same.lg.jp/a/b.html?p=2']) { await free(); assert.equal((await send(t({ ref }))).status, 200, ref); } assert.equal((await send({ ...good(), date: j.date, ja: j.ja })).status, 409, '同じ題名と日付');
+  const old = await w.as(C).then(async (b) => { const { article: a } = await b.api('POST', 'articles', { kind: 'news', site: 'denwan' }); await b.api('PUT', `articles/${a.id}`, { rev: 1, change: { ja: { title: '前の記事', body: '参照：\n[ここ](https://www.pref.old.lg.jp/%E9%9B%BB%E8%A9%B1/1.pdf)（PDF）' } } }); return a; }); assert.ok(old.id); assert.equal((await send(t({ ref: 'https://www.pref.old.lg.jp/電話/1.pdf' }))).status, 409);
+  assert.equal(same('https://a.jp/x/'), same('http://www.a.jp/x#y')); assert.notEqual(same('https://a.jp/x?1'), same('https://a.jp/x?2'));
+  await free(); const two = good(), r = await Promise.all([send(two), send(two), send(two)]); assert.deepEqual(r.map((x) => x.status).sort(), [200, 409, 409], '同時に来ても1つ');
+});
+test('1日5本まで。残りは次の日に入る', async () => {
+  await free(); const L = Array.from({ length: 6 }, () => good()), s = []; for (const j of L) s.push((await send(j)).status); assert.deepEqual(s, [200, 200, 200, 200, 200, 429]); const m = w.mails.length; assert.equal((await send(L[5])).status, 429); assert.equal(w.mails.length, m, '待つだけなので、断りのメールは出さない'); await free(); assert.equal((await send(L[5])).status, 200);
+});
+test('かっこなどが入ったURLでも、本文のリンクがこわれない', async () => { await free(); const r = await send(good({ ref: 'https://www.city.x1.lg.jp/a(1)/b c[2].pdf?q=a&b=1' })); assert.equal(r.status, 200, JSON.stringify(r)); const { article: a } = await boss.api('GET', `articles/${r.id}`); assert.ok(a.ja.body.endsWith('(https://www.city.x1.lg.jp/a%281%29/b%20c%5B2%5D.pdf?q=a&b=1)')); });
