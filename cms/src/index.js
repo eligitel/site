@@ -7,6 +7,7 @@ import { setup } from './setup.js';
 import { keyed, github, made, again, refuse } from './keys.js';
 import { at as repo, blob, commit, picture, gitSha } from './github.js';
 import { sync } from './sync.js';
+import { growLinks, listLinks, oneLink, addLink, setLink, dropLink } from './links.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -209,6 +210,11 @@ async function api(req, env, path) {
   if (p === 'POST /api/sync') { if (u.role === 'writer') throw new Oops(403, 'サイトの内容を読み直せるのは、確認する人と承認する人です'); const { site } = await body(); if (!isSite(site) || site === HOME) throw new Oops(422, 'サイトを選んでください'); return ok(sync(repo({ ...env, WHO: 'そうた' }, site), u, site)); }
   if (p === 'POST /api/articles') return ok(add(env, u, await body()));
   if (p === 'POST /api/look') return ok(look(env));
+  if (path === '/api/links' || path.startsWith('/api/links/')) {
+    await growLinks(env); if (p === 'GET /api/links') return ok(listLinks(env, u)); if (p === 'POST /api/links') return ok(addLink(env, u, await body()));
+    if ((m = /^(GET|PUT) \/api\/links\/([a-z0-9]{1,40})$/.exec(p))) return ok(m[1] === 'GET' ? oneLink(env, u, m[2]) : setLink(env, u, m[2], await body()));
+    if ((m = /^POST \/api\/links\/([a-z0-9]{1,40})\/gone$/.exec(p))) return ok(dropLink(env, u, m[1]));
+  }
   if (p === 'GET /api/users') return ok(people(env, u));
   if (p === 'POST /api/users') return ok(person(env, u, await body()));
   if ((m = /^(GET|PUT) \/api\/articles\/([a-z0-9]{1,40})$/.exec(p))) return ok(m[1] === 'GET' ? one(env, u, m[2]) : change(env, u, m[2], await body()));
