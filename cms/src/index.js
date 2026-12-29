@@ -8,6 +8,7 @@ import { keyed, github, made, again, refuse } from './keys.js';
 import { at as repo, blob, commit, picture, gitSha } from './github.js';
 import { sync } from './sync.js';
 import { growLinks, listLinks, oneLink, addLink, setLink, dropLink } from './links.js';
+import { intake } from './intake.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -121,7 +122,7 @@ async function step(env, u, id, { name, rev, note = '', version }) {
   return { rev: a.rev, state: a.state, mail: await tell(env, u, a, name, x.note) };
 }
 // 次の番の人へ知らせる。送れなくても流れは止めず、画面で「直接知らせて」と伝える
-async function tell(env, u, a, name, note) {
+export async function tell(env, u, a, name, note) {
   if (!['submit', 'ask', 'back'].includes(name)) return null;
   const site = siteOf(a).name, T = a.ja.title, S = { submit: '確認のお願い', ask: '承認のお願い', back: '戻ってきました' }[name], link = `${env.ORIGIN}/#a-${a.id}`;
   let text = name === 'back' ? `${u.name}から「${T}」が戻りました。\n\n理由：${note}\n\n${link}` : '';
@@ -231,7 +232,8 @@ export default {
     const { pathname, origin } = new URL(req.url);
     try {
       if (origin !== env.ORIGIN) return new Response(null, { status: 404 });
-      if (/^\/(api|auth)\//.test(pathname)) await grow(env);
+      if (/^\/((api|auth)\/|intake$)/.test(pathname)) await grow(env);
+      if (pathname === '/intake') return new Response(JSON.stringify(await intake(req, env)), { headers: { ...HEAD, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }); // 見回りの記事。ログインの代わりに、Googleの札で確かめる
       if (pathname === '/auth/start' && req.method === 'GET') return await auth.start(req, env);
       if (pathname === '/auth/mail' && req.method === 'GET') return await auth.start(req, env, true);
       if (pathname === '/auth/callback' && req.method === 'GET') return await auth.callback(req, env);
