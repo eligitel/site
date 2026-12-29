@@ -245,7 +245,7 @@ function users(L) {
 }
 
 /* ---------- 画面の切り替え ---------- */
-const top = () => { $('#me').innerHTML = `<span>${esc(me.name)}</span><button type="button" id="links">短縮URL</button>${me.role === 'approver' ? '<button type="button" id="users">使う人</button>' : ''}<button type="button" id="logout">ログアウト</button>`; };
+const top = () => { $('#me').innerHTML = `<span>${esc(me.name)}</span><button type="button" id="links">リダイレクションマネージャー</button>${me.role === 'approver' ? '<button type="button" id="users">使う人</button>' : ''}<button type="button" id="logout">ログアウト</button>`; };
 const fresh = (f, stay) => { f(); if (!stay) { scrollTo(0, 0); main.focus({ preventScroll: true }); } };
 async function list(told) {
   const r = await api('GET', 'articles'); items = r.items; people = r.people; cur = null; wait = null; stuck = false; view = 'home'; if (!told) info = null; history.replaceState(null, '', '/'); fresh(home); watch();
