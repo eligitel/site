@@ -56,7 +56,7 @@ export async function world({ seed = false, mail = true, blank = false, env = {}
     return json({ unexpected: req.url }, 599);
   };
   const seeds = blank ? await pieces() : [];
-  const js = (await build({ entryPoints: [path.join(CMS, 'src/index.js')], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
+  const js = (await build({ entryPoints: [path.join(CMS, 'src/main.js')], bundle: true, format: 'esm', write: false, external: ['cloudflare:workers'] })).outputFiles[0].text;
   const mf = w.mf = new Miniflare(convertV4MiniflareOptions({ modules: true, script: js, compatibilityDate: '2026-12-01', d1Databases: ['DB'], outboundService: out,
     bindings: { ORIGIN, SITE_ORIGIN: WWW, SECRET: 'secret-for-test', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'gs', MAIL_ACCOUNT: 'Sender@example.com', MAIL_FROM: 'from@example.com', GH_APP_ID: '123', GH_INSTALLATION_ID: '77', GH_PRIVATE_KEY: privateKey, GH_REPO: 'eligitel/site', GH_BRANCH: 'main', APPROVE_KEY, ...env },
     serviceBindings: { ASSETS: (req) => { let p = new URL(req.url).pathname; if (p === '/') p = '/index.html'; const n = /^\/seed\/(\d+)\.json$/.exec(p); if (n) return seeds[n[1]] ? json(seeds[n[1]]) : new Response('なし', { status: 404 }); const f = path.join(CMS, 'public', path.normalize(p)); return fs.existsSync(f) && fs.statSync(f).isFile() ? new Response(fs.readFileSync(f), { headers: { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' } }) : new Response('なし', { status: 404 }); } } }));
