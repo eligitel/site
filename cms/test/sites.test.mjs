@@ -60,6 +60,14 @@ for (const site of Object.keys(dirs)) {
     git().push(`content/news/${file}.md`, null, '外で消した'); git().push(`content/en/news/${file}.md`, null, '外で消した'); git().push('content/news/20270101.md', raw, '外で足した'); git().push('content/en/news/20270101.md', raw, '外で足した'); assert.deepEqual(await syncAll(chk, site), { added: 1, changed: 0, gone: 1 }); assert.equal((await get(boss, old.id)).article.state, 'off');
   });
 }
+test('予約：JUSAのお知らせが、決めた時刻に日英で1本だけ出る。返事が届かなくても、2本にならず、失敗とも言わない', { skip }, async () => {
+  const W = await w.mf.getWorker(), tick = (t) => W.scheduled({ scheduledTime: new Date(t), cron: '* * * * *' }), at = new Date(Date.now() + 5 * 864e5 + 9 * 36e5).toISOString().slice(0, 11) + '10:00', T = Date.parse(`${at}+09:00`), day = at.slice(0, 10), git = w.repos['eligitel/jusa-site'], other = Object.entries(w.repos).filter(([k]) => k !== 'eligitel/jusa-site').map(([k, g]) => [k, g.ref]);
+  const { article: { id } } = await chk.api('POST', 'articles', { kind: 'news', site: 'jusa' }); await put(chk, id, { date: day, cat: 'act', plan: at, ja: { title: '年頭挨拶の試し', body: 'あ' }, en: { title: 'New Year', body: 'a' }, enOk: true }); await good(chk, id, 'ask');
+  const r = await boss.api('POST', `articles/${id}/book`, { rev: await rev(boss, id), at }); assert.equal(r.status, 200, JSON.stringify(r)); const had = new Set(git.files().keys()), c = git.log.length, m = w.mails.length; await tick(T - 6e4); assert.equal(git.log.length, c);
+  w.fail.lost = true; await tick(T); assert.equal((await get(boss, id)).article.state, 'approve'); await tick(T + 6e4); assert.equal((await get(boss, id)).article.state, 'live'); await tick(T + 12e4); assert.equal(w.mails.length, m);
+  const f = day.replace(/-/g, ''); assert.deepEqual([...git.files().keys()].filter((x) => !had.has(x)).sort(), [`approvals/news/${f}.json`, `content/en/news/${f}.md`, `content/news/${f}.md`]); for (const [k, ref] of other) assert.equal(w.repos[k].ref, ref, k);
+  w.deployTo('jusa', SITES.jusa.url, {}); await tick(T + 21 * 6e4); assert.equal(w.mails.length, m, 'サイトに出ていれば、何も知らせない');
+});
 test('同じ日付の記事が別のサイトにあっても重ならず、まだつながっていないサイトは、そう言って止まる', { skip }, async () => {
   const made = []; for (const [b, site] of [[jw, 'jusa'], [jw, 'etoc']]) { const { article: { id } } = await b.api('POST', 'articles', { kind: 'news', site }); await put(b, id, { date: '2026-12-30', cat: Object.keys(SITES[site].cats)[0], ja: { title: '同じ日', body: 'あ' } }); await good(b, id, 'submit'); await put(chk, id, { en: { title: 'Same day', body: 'a' }, enOk: true }); await good(chk, id, 'ask'); made.push(id); }
   await good(boss, made[0], 'publish');

@@ -40,7 +40,7 @@ export async function world({ seed = false, mail = true, blank = false, env = {}
     if (q === 'git/blobs') return json({ sha: blob(Buffer.from(body.content, 'base64')) }, 201);
     if (q === 'git/trees') { const m = new Map(git.trees.get(body.base_tree)); for (const t of body.tree) { if (t.sha === null) { if (!m.has(t.path)) return json({ message: 'no path' }, 422); m.delete(t.path); } else { const s = t.sha || blob(Buffer.from(t.content)); if (!git.blobs.has(s)) return json({ message: 'no blob' }, 422); m.set(t.path, s); } } return json({ sha: tree(m) }, 201); }
     if (q === 'git/commits') return json({ sha: git.commit(body.tree, body.message, body.parents) }, 201);
-    if (q === 'git/refs/heads/main') { if (w.race) { const r = w.race; w.race = null; r(); } if (git.commits.get(body.sha).parents[0] !== git.ref) return json({ message: 'not fast forward' }, 422); git.ref = body.sha; git.log.push(git.commits.get(body.sha).message); return json({}); }
+    if (q === 'git/refs/heads/main') { if (w.race) { const r = w.race; w.race = null; r(); } if (git.commits.get(body.sha).parents[0] !== git.ref) return json({ message: 'not fast forward' }, 422); git.ref = body.sha; git.log.push(git.commits.get(body.sha).message); if (w.fail.lost) { w.fail.lost = false; return json({}, 502); } return json({}); }
     if (q.startsWith('contents/')) { const b = git.read(decodeURIComponent(q.slice(9))); return !b ? json({}, 404) : /raw/.test(req.headers.get('Accept')) ? new Response(b) : json({ type: 'file', sha: git.files().get(decodeURIComponent(q.slice(9))) }); }
     return json({}, 404);
   };
