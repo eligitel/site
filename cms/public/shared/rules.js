@@ -46,6 +46,11 @@ export function stamp(a) {
 export const enOk = (a) => !!a.enFor && a.enFor === stamp(a);
 
 export const realDate = (d) => { if (!/^\d{4}-\d\d-\d\d$/.test(d || '')) return false; const t = new Date(d + 'T00:00:00Z'); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
+// 公開の予約。画面でもデータでも「2027-01-04T10:00」の形で、いつも日本時間として読む
+export const planMs = (s) => { const m = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d$/.exec(s || ''); return m && realDate(m[1]) ? Date.parse(`${s}:00+09:00`) : 0; };
+export const planText = (t) => { const d = new Date(t + 9 * 36e5), p = (n) => String(n).padStart(2, '0'); return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日月火水木金土'[d.getUTCDay()]}）${d.getUTCHours()}:${p(d.getUTCMinutes())}`; };
+export const planBad = (s, now = Date.now()) => { const t = planMs(s); return !t ? '公開する日時を入れてください' : t < now + 6e4 ? 'もう過ぎた時刻か、近すぎる時刻です。いま出すときは「すぐに公開する」を使います' : t > now + 180 * 864e5 ? '予約できるのは、180日先までです' : ''; };
+export const planLate = (a, now = Date.now()) => (a.plan && planMs(a.plan) <= now ? [['plan', '公開の予約の時刻が過ぎています。直すか、空にする']] : []);
 export const today = (t = Date.now()) => new Date(t + 9 * 36e5).toISOString().slice(0, 10); // 日本の日付
 // Googleしごと検索に出すのに足りないもの。1つでもあれば、承認へ進めない
 export function lacking(a, now = today()) {
@@ -97,7 +102,8 @@ export function can(u, a, act) {
     case 'recall': return s === 'check' && writes && mine;
     case 'ask': return r === 'checker' && (s === 'check' || (s === 'draft' && mine));
     case 'back': return (s === 'check' && r === 'checker' && !mine) || (s === 'approve' && r === 'approver');
-    case 'publish': return s === 'approve' && r === 'approver';
+    case 'publish': case 'book': return s === 'approve' && r === 'approver';
+    case 'unbook': return s === 'approve' && (r === 'approver' || r === 'checker'); // 止めるだけなら、確認する人にもできる
     case 'revise': return (s === 'live' || s === 'off') && (r === 'checker' || writes);
     case 'remove': return !!a.live && r === 'approver'; // 直している途中でも、出ている記事はすぐ止められる
     case 'restore': return s === 'live' && r === 'approver';
@@ -128,6 +134,7 @@ export function edit(a0, u, change) {
   if ('date' in change) a.date = text(change.date, 10);
   if ('cat' in change && siteOf(a).cats) { const c = text(change.cat, 40); if (c && !siteOf(a).cats[c]) fail('送られた内容の形が違います', [], 400); a.cat = c; }
   if ('open' in change) a.open = change.open === true;
+  if ('plan' in change) { const p = text(change.plan, 16); if (p && !planMs(p)) fail('公開の予約の日時の形が違います', [], 400); if (p) a.plan = p; else delete a.plan; }
   if (change.job && a.kind === 'job') { a.job = { ...blankJob(), ...a.job }; for (const k of Object.keys(a.job)) if (k in change.job) { const v = text(change.job[k], MAX[k] || 40).replace(/\n/g, ' ').trim(); a.job[k] = ['min', 'max', 'zip', 'until'].includes(k) ? v.normalize('NFKC').replace(k === 'zip' ? /〒|\s/g : /[,、円\s]/g, '') : v; } }
   for (const l of langs) if (change[l]) for (const k of TEXT) if (k in change[l]) a[l][k] = k === 'body' ? text(change[l][k], MAX.body) : text(change[l][k], MAX[k]).replace(/\n/g, ' ');
   if ('photos' in change) {
@@ -156,16 +163,16 @@ export function act(a0, u, name, { rev, note = '', at, version } = {}) {
   const a = copy(a0), who = u.email, why = text(note, MAX.note).trim(); let archive = null, site = null, did = '';
   a.rev = a0.rev + 1;
   switch (name) {
-    case 'submit': { const m = missing(a, 'ja'); if (m.length) fail('まだ足りないものがあります', m); a.state = 'check'; a.back = null; did = '確認をお願いした'; break; }
+    case 'submit': { const m = [...missing(a, 'ja'), ...planLate(a, at)]; if (m.length) fail('まだ足りないものがあります', m); a.state = 'check'; a.back = null; did = '確認をお願いした'; break; }
     case 'recall': a.state = 'draft'; did = '下書きに戻した'; break;
-    case 'ask': { const m = blockers(a); if (m.length) fail('日本語と英語がそろうと、承認に進めます', m); a.state = 'approve'; a.back = null; did = '承認をお願いした'; break; }
+    case 'ask': { const m = [...blockers(a), ...planLate(a, at)]; if (m.length) fail('日本語と英語がそろうと、承認に進めます', m); a.state = 'approve'; a.back = null; did = '承認をお願いした'; break; }
     case 'back': if (!why) fail('理由を書いてください'); a.back = { by: u.name, role: u.role, note: why, at }; a.state = a0.state === 'approve' ? (a.owner === 'checker' ? 'draft' : 'check') : 'draft'; did = '差し戻した'; break;
-    case 'publish': { const m = blockers(a); if (m.length) fail('日本語と英語がそろっていません', m); archive = a.live; a.live = shot(a, who, at); posted(a, archive, at); a.state = 'live'; a.back = null; site = 'put'; did = '承認して公開した'; break; }
+    case 'publish': { const m = blockers(a); if (m.length) fail('日本語と英語がそろっていません', m); archive = a.live; a.live = shot(a, who, at); posted(a, archive, at); a.state = 'live'; a.back = null; delete a.plan; site = 'put'; did = '承認して公開した'; break; }
     case 'revise': a.state = 'draft'; a.owner = u.role; a.back = null; did = '直し始めた'; break;
     case 'remove': archive = a.live; a.live = null; if (a.state === 'live') a.state = 'off'; site = 'drop'; did = '取り下げた'; break;
     case 'restore': if (!version) fail('前の内容が見つかりません', [], 404); archive = a.live; a.live = { ...copy(version), by: who, at }; refill(a, version); posted(a, archive, at); site = 'put'; did = '前の内容に戻した'; break;
     case 'erase': return { a: null, did: '取り下げた記事を消した' };
-    case 'discard': { const v = a.live || version; if (!v) return { a: null, did: '下書きを消した' }; refill(a, v); a.state = a.live ? 'live' : 'off'; did = '直すのをやめた'; break; }
+    case 'discard': { const v = a.live || version; if (!v) return { a: null, did: '下書きを消した' }; refill(a, v); delete a.plan; a.state = a.live ? 'live' : 'off'; did = '直すのをやめた'; break; }
   }
   return { a, did, note: why, archive, site };
 }
