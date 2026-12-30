@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS articles (
   UNIQUE (kind, file), UNIQUE (kind, slug)
 );
 CREATE INDEX IF NOT EXISTS articles_state ON articles (state, date);
+-- 公開の予約（src/book.js）。前からある表には、はじめて動いたときに自分で足す
+CREATE TABLE IF NOT EXISTS bookings (
+  article TEXT PRIMARY KEY, at INTEGER NOT NULL, rev INTEGER NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, made INTEGER NOT NULL,
+  next INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT, article TEXT NOT NULL, at INTEGER NOT NULL, doc TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS versions_article ON versions (article, id);
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, article TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL, sha TEXT);
