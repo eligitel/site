@@ -36,7 +36,8 @@
      奥行きが σ（手前の端が σ = 0、奥が左半平面）、横が jω。
      実数の信号なので正と負の周波数は鏡写しになる。描くのは正の側 0〜1700 Hz だけ。
      手前の断面は s = jω なので、フーリエ変換の大きさ |F(jω)| そのもの。a > 0 に保つので断面はいつも定義される。
-     単位は Hz（s も a も ω も 2π で割った値）。高さは対数目盛。 */
+     単位は Hz（s も a も ω も 2π で割った値）。高さはほぼ線形の目盛（低い所は |F| に比例、2026-12-31に対数から変更）。
+     対数の目盛だと極のまわりが広い山になり、1/|s-p| で急に立つ極らしく見えない。 */
   const cv = document.getElementById('lap'), tag = document.getElementById('slice');
   if (cv) {
     const c = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,11 +53,11 @@
       for (const p of P) { const x = s + p.a, dr = x * x - f * f + p.f * p.f, di = 2 * x * f, q = p.f / (dr * dr + di * di + 1e-9); re += dr * q; im -= di * q; }
       return Math.hypot(re, im);
     };
-    // 高さ。極では無限に高くなるので、0.7から上はなだらかに1へ近づける（平らに切らず、先がとがったまま収まる）
-    const high = (m) => { const h = Math.max(0, (20 * Math.log10(m + 1e-9) + 72) / 50); return h < 0.7 ? h : 1 - 0.3 * Math.exp((0.7 - h) / 0.3); };
+    // 高さ。低い所は |F| に比例し、極では無限に高くなるのを1に収める（平らに切らず、先がとがったまま）。0.045 は高さが半分になる |F|
+    const high = (m) => m / (m + 0.045);
     // 縦の割り付け。山の先は上の端のすぐ下、線の束は左上の式に重なる高さ（重なってよい）、波形は手前の青い線に重ねる。すきまを作らない
-    const mid = () => H * 0.72;
-    const base = () => H * 0.86, scale = (d) => 1 / (1 + (0.62 + 0.16 * yaw) * d), rise = (d) => (1 - scale(d)) / (1 - scale(1)) * H * 0.348, tall = () => H * 0.843;
+    const mid = () => H * 0.87;
+    const base = () => H * 0.81, scale = (d) => 1 / (1 + (0.62 + 0.16 * yaw) * d), rise = (d) => (1 - scale(d)) / (1 - scale(1)) * H * 0.3, tall = () => H * 0.785;
     // 横軸は周波数の 0.4 乗の目盛。左端が 0 Hz のまま、プッシュ音の帯域（697〜1477 Hz）が右側に広く来る。hzAt は px の逆
     const POW = 0.4, span = () => W * 0.95, px = (f, d) => span() * (Math.max(0, f) / FMAX) ** POW * scale(d), hzAt = (x, d) => FMAX * (Math.max(0, x) / span() / scale(d)) ** (1 / POW);
     const py = (h, d) => base() - rise(d) - h * tall() * scale(d);
@@ -93,11 +94,12 @@
       c.clearRect(0, 0, W, H); c.lineJoin = 'round'; c.fillStyle = `rgb(${SKY.join()})`; c.fillRect(0, 0, W, H);
       // 線は奥から手前へ等しい調子で並べ、3本に1本を端まで引く主線、残りは山のまわりだけに見える細い線にする
       const small = W < 760, m = 3, n = Math.round((small ? 44 : 60) * fine) * m, b0 = base(), S = [];
-      for (let i = 0; i < n; i++) { const s = -SMAX * (1 - (i / n) ** 0.8); if (i % m === 0) S.push([s, 0]); else if (P.some((p) => Math.abs(s + p.a) < 150)) S.push([s, 1]); }
+      for (let i = 0; i < n; i++) { const s = -SMAX * (1 - (i / n) ** 0.8); if (i % m === 0) S.push([s, 0]); else if (P.some((p) => Math.abs(s + p.a) < 80)) S.push([s, 1]); }
+      for (const p of P) for (const o of [1.2, 2.6, 4.4, 6.6, 9.4, 13]) { S.push([-p.a - o, 1]); if (o < p.a) S.push([o - p.a, 1]); } // 極のすぐ前後は、極からの距離で決めた線を足す（極が動いてもちらつかず、先まで滑らか）
       for (const p of P) S.push([-p.a, 2]); // 極を通る線。とがった先
       S.sort((a, b) => a[0] - b[0]); S.push([0, 2]); sample();
-      const spread = Math.max(24, W * 0.12), near = (d, s) => { // 山から離れるほど消える横向きの濃淡
-        const c0 = P.map((p) => px(p.f, d)), v0 = P.map((p) => Math.max(0, 1 - ((s + p.a) / 150) ** 2)), lo = Math.min(...c0) - 1.6 * spread, hi = Math.max(...c0) + 1.6 * spread, g = c.createLinearGradient(lo, 0, hi, 0);
+      const spread = Math.max(12, W * 0.045), near = (d, s) => { // 山から離れるほど消える横向きの濃淡
+        const c0 = P.map((p) => px(p.f, d)), v0 = P.map((p) => Math.max(0, 1 - ((s + p.a) / 80) ** 2)), lo = Math.min(...c0) - 1.6 * spread, hi = Math.max(...c0) + 1.6 * spread, g = c.createLinearGradient(lo, 0, hi, 0);
         for (let i = 0; i <= 16; i++) { const x = lo + (hi - lo) * i / 16, a = i % 16 ? Math.max(...c0.map((v, j) => v0[j] * Math.exp(-(((x - v) / spread) ** 2) * 2))) : 0; g.addColorStop(i / 16, `rgba(190,221,255,${(0.6 * a).toFixed(3)})`); }
         return g;
       };
@@ -115,7 +117,7 @@
         c.stroke();
       }
       // 波形 f(t)。前の形を薄く残す
-      const y0 = mid(), amp = H * 0.19, cur4 = [P[0].f, P[0].a, P[1].f, P[1].a];
+      const y0 = mid(), amp = H * 0.15, cur4 = [P[0].f, P[0].a, P[1].f, P[1].a];
       c.strokeStyle = '#28456b'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y0); c.lineTo(W, y0); c.stroke();
       const line = (p) => { c.beginPath(); for (let x = 0; x <= W + 2; x += 2) { const y = y0 - wave(p, x) * amp; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); };
       trail.forEach((p, i) => { c.strokeStyle = `rgba(87,153,213,${0.1 + 0.07 * i})`; line(p); });
