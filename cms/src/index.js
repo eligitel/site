@@ -1,5 +1,5 @@
 // 記事管理のサーバー。画面が何を送ってきても、だれが何をしてよいかは、ここで最後に決める
-import { RuleError, KINDS, can, turn, create, edit, addPhoto, act, missing, SITES, HOME, JOB, siteId, siteOf, sitesFor, mayUse, isSite } from '../public/shared/rules.js';
+import { RuleError, KINDS, can, turn, create, edit, addPhoto, act, missing, planMs, planText, SITES, HOME, JOB, siteId, siteOf, sitesFor, mayUse, isSite } from '../public/shared/rules.js';
 import { files, paths, key, mark, photoFile, bodyMd, approvalPath, approvalText } from '../public/shared/article.js';
 import * as auth from './auth.js';
 import { send } from './mail.js';
@@ -9,33 +9,35 @@ import { at as repo, blob, commit, picture, gitSha } from './github.js';
 import { sync } from './sync.js';
 import { growLinks, listLinks, oneLink, addLink, setLink, dropLink } from './links.js';
 import { intake } from './intake.js';
+import { BOOKINGS, book, unbook, due } from './book.js';
 import { Oops, random, jst, unb64, sign } from './util.js';
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const HEAD = { 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000', 'X-Robots-Tag': 'noindex, nofollow', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
-const BUSY = 120e3, SUBMIT = '確認をお願いした'; // SUBMIT は rules.js の submit の記録の言葉
+export const BUSY = 120e3;
+const SUBMIT = '確認をお願いした'; // SUBMIT は rules.js の submit の記録の言葉
 
 /* ---------- 記事の出し入れ ---------- */
 // eligitel のほかの記事は、ファイル名の列に「jusa:20261224」のようにサイトの名前を付けて入れる（同じ日付でも重ならない。前の版の表のまま使える）
 const pre = (site) => (site === HOME ? '' : `${site}:`), bare = (s) => (s ? s.replace(/^[a-z]+:/, '') : s);
 export const open = (r) => { const a = JSON.parse(r.doc); return { ...a, id: r.id, kind: r.kind, state: r.state, owner: r.owner, rev: r.rev, ...(r.site === HOME ? {} : { site: r.site }), meta: { ...a.meta, file: bare(r.file), slug: bare(r.slug) } }; };
 export const cols = (a) => { const { id, kind, site, state, owner, rev, meta: { file, slug, ...meta }, ...rest } = a; return { state, owner, rev, date: a.date, title: a.ja.title, has_en: missing(a, 'en').length ? 0 : 1, is_live: a.live ? 1 : 0, back: a.back ? JSON.stringify(a.back) : null, doc: JSON.stringify({ ...rest, meta }), updated: Date.now() }; };
-const row = async (env, id) => { const r = await env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id).first(); if (!r) throw new Oops(404, 'この記事は見つかりません'); return r; };
+export const row = async (env, id) => { const r = await env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id).first(); if (!r) throw new Oops(404, 'この記事は見つかりません'); return r; };
 // 読んだときの番号のままのときだけ書く。ほかの人が先に書いていたら 0件になる
 export const save = (env, a, was, more = {}) => { const c = { ...cols(a), ...more }, k = Object.keys(c); return env.DB.prepare(`UPDATE articles SET ${k.map((x, i) => `${x} = ?${i + 1}`).join(', ')} WHERE id = ?${k.length + 1} AND rev = ?${k.length + 2} AND busy < ?${k.length + 3}`).bind(...Object.values(c), a.id, was, 'busy' in more ? Number.MAX_SAFE_INTEGER : Date.now() - BUSY); };
-const logged = (env, u, article, did, note = '') => env.DB.prepare('INSERT INTO log (article, at, email, name, act, note) VALUES (?, ?, ?, ?, ?, ?)').bind(article, Date.now(), u.email, u.name, did, note);
+export const logged = (env, u, article, did, note = '') => env.DB.prepare('INSERT INTO log (article, at, email, name, act, note) VALUES (?, ?, ?, ?, ?, ?)').bind(article, Date.now(), u.email, u.name, did, note);
 // 続きの命令は、記事を書けたとき（番号が進んだとき）だけ効くようにする
 const onlyIf = (env, sql, a, at, ...b) => env.DB.prepare(`${sql} WHERE EXISTS (SELECT 1 FROM articles WHERE id = ? AND rev = ? AND updated = ?)`).bind(...b, a.id, a.rev, at);
-const clash = () => new Oops(409, 'ほかの人が先に変えたか、公開の作業中です。もう一度見てください');
+export const clash = () => new Oops(409, 'ほかの人が先に変えたか、公開の作業中です。もう一度見てください');
 
 async function list(env, u) {
-  const mine = sitesFor(u), [a, p] = await env.DB.batch([env.DB.prepare("SELECT id, site, json_extract(doc, '$.cat') AS cat, kind, state, owner, rev, date, title, has_en, is_live, back, seen, want_at, CASE WHEN kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 1 THEN json_extract(doc, '$.live.job.until') END AS until, kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 0 AS closed FROM articles WHERE site IN (SELECT value FROM json_each(?)) ORDER BY CASE state WHEN 'draft' THEN 0 WHEN 'check' THEN 0 WHEN 'approve' THEN 0 ELSE 1 END, date DESC, updated DESC LIMIT 3000").bind(JSON.stringify(mine)), env.DB.prepare('SELECT name, role, sites FROM users WHERE active = 1')]);
-  return { items: a.results.map((r) => ({ ...r, back: r.back && JSON.parse(r.back) })), people: p.results };
+  const mine = sitesFor(u), [a, p] = await env.DB.batch([env.DB.prepare("SELECT id, site, json_extract(doc, '$.cat') AS cat, kind, state, owner, rev, date, title, has_en, is_live, back, seen, want_at, json_extract(doc, '$.plan') AS plan, (SELECT json_object('at', b.at, 'error', CASE WHEN b.error <> '' THEN b.error WHEN b.rev <> articles.rev THEN '予約のあとに内容が変わりました' ELSE '' END) FROM bookings b WHERE b.article = articles.id AND b.done = 0) AS book, CASE WHEN kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 1 THEN json_extract(doc, '$.live.job.until') END AS until, kind = 'job' AND is_live = 1 AND json_extract(doc, '$.live.open') = 0 AS closed FROM articles WHERE site IN (SELECT value FROM json_each(?)) ORDER BY CASE state WHEN 'draft' THEN 0 WHEN 'check' THEN 0 WHEN 'approve' THEN 0 ELSE 1 END, date DESC, updated DESC LIMIT 3000").bind(JSON.stringify(mine)), env.DB.prepare('SELECT name, role, sites FROM users WHERE active = 1')]);
+  return { items: a.results.map((r) => ({ ...r, back: r.back && JSON.parse(r.back), book: r.book && JSON.parse(r.book) })), people: p.results };
 }
 async function one(env, u, id) {
-  const [a, l, v] = await env.DB.batch([env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id), env.DB.prepare('SELECT l.at, COALESCE(u.name, l.name) AS name, l.act, l.note FROM log l LEFT JOIN users u ON u.email = l.email WHERE l.article = ? ORDER BY l.id DESC LIMIT 200').bind(id), env.DB.prepare('SELECT id, at, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 10').bind(id)]);
-  const r = a.results[0]; if (!r || !mayUse(u, r.site)) throw new Oops(404, 'この記事は見つかりません');
-  return { article: open(r), seen: r.seen, want_at: r.want_at, log: l.results, versions: u.role === 'approver' ? v.results.map((x) => ({ id: x.id, at: x.at, title: JSON.parse(x.doc).ja.title })) : [] };
+  const [a, l, v, k] = await env.DB.batch([env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id), env.DB.prepare('SELECT l.at, COALESCE(u.name, l.name) AS name, l.act, l.note FROM log l LEFT JOIN users u ON u.email = l.email WHERE l.article = ? ORDER BY l.id DESC LIMIT 200').bind(id), env.DB.prepare('SELECT id, at, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 10').bind(id), env.DB.prepare('SELECT at, rev, error FROM bookings WHERE article = ? AND done = 0').bind(id)]);
+  const r = a.results[0], b = k.results[0]; if (!r || !mayUse(u, r.site)) throw new Oops(404, 'この記事は見つかりません');
+  return { article: open(r), book: b ? { at: b.at, error: b.error || (b.rev !== r.rev ? '予約のあとに内容が変わりました' : '') } : null, seen: r.seen, want_at: r.want_at, log: l.results, versions: u.role === 'approver' ? v.results.map((x) => ({ id: x.id, at: x.at, title: JSON.parse(x.doc).ja.title })) : [] };
 }
 async function add(env, u, { kind, site = HOME }) {
   const a = create(u, kind, random(9).replace(/[-_]/g, 'x').toLowerCase(), jst(Date.now()), site), c = cols(a), k = ['id', 'kind', 'site', ...Object.keys(c)];
@@ -66,8 +68,8 @@ async function photo(env, u, pid) {
   const p = await env.DB.prepare('SELECT p.data, a.site FROM photos p JOIN articles a ON a.id = p.article WHERE p.id = ?').bind(pid).first(); if (!p || !mayUse(u, p.site)) throw new Oops(404, '写真が見つかりません');
   return new Response(unb64(p.data), { headers: { ...HEAD, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' } });
 }
-const mine = (v) => v.photos.filter((p) => !p.path).map((p) => p.id);
-async function shas(env, ids) { if (!ids.length) return {}; const r = await env.DB.prepare(`SELECT id, sha FROM photos WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all(); return Object.fromEntries(r.results.map((p) => [p.id, p.sha])); }
+export const mine = (v) => v.photos.filter((p) => !p.path).map((p) => p.id);
+export async function shas(env, ids) { if (!ids.length) return {}; const r = await env.DB.prepare(`SELECT id, sha FROM photos WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all(); return Object.fromEntries(r.results.map((p) => [p.id, p.sha])); }
 
 /* ---------- 段階を進める。公開だけは、サイトへ入れ終わってから「公開中」にする ---------- */
 const nameFor = async (env, a) => { // 公開するときに、アドレスを決める。一度決めたら変えない
@@ -77,11 +79,12 @@ const nameFor = async (env, a) => { // 公開するときに、アドレスを�
 };
 // 前に見たときの、日英のファイルの番号
 const seenAs = (a, L) => { const [ja = '', en = ''] = (a.meta.blob || '').split('.'); return { [L[0]]: ja, [L[1]]: en }; };
-async function step(env, u, id, { name, rev, note = '', version }) {
+// by は、予約の時刻が来てサーバーが自分で公開するときの予約（book.js の due だけが渡す）。画面から来た内容では作れない
+export async function step(env, u, id, { name, rev, note = '', version }, by = null) {
   const r = await row(env, id), a0 = open(r); let v = null;
   if (name === 'restore' && can(u, a0, 'restore')) v = await env.DB.prepare('SELECT id, doc FROM versions WHERE article = ? AND id = ?').bind(id, version ?? 0).first();
   if (name === 'discard' && !a0.live) v = await env.DB.prepare('SELECT id, doc FROM versions WHERE article = ? ORDER BY id DESC LIMIT 1').bind(id).first();
-  const at = Date.now(), to = repo(env, r.site), other = r.site !== HOME, x = act(a0, u, name, { rev, note, at, version: v && JSON.parse(v.doc) }), a = x.a;
+  const at = Date.now(), to = repo(env, r.site), other = r.site !== HOME, x = act(a0, u, name, { rev, note, at, version: v && JSON.parse(v.doc) }), a = x.a; if (by) x.did = '予約どおり公開した';
   if (!a) { // 一度も公開していない下書きか、取り下げた記事を消す
     if (name === 'erase' && !r.seen) throw new Oops(409, 'まだサイトから消えたことを確かめられていません。数分待ってから、もう一度押してください');
     const d = await env.DB.prepare('DELETE FROM articles WHERE id = ? AND rev = ? AND busy < ?').bind(id, rev, at - BUSY).run(); if (!d.meta.changes) throw clash();
@@ -91,7 +94,7 @@ async function step(env, u, id, { name, rev, note = '', version }) {
   if (x.site) {
     const [file, slug] = await nameFor(env, a0); a.meta.file = file; a.meta.slug = slug;
     // 公開の作業中の印。同時に2回押しても、1回だけ通る
-    let got; try { got = await env.DB.prepare('UPDATE articles SET busy = ?, file = ?, slug = ? WHERE id = ? AND rev = ? AND busy < ?').bind(at, pre(r.site) + file, pre(r.site) + slug, id, rev, at - BUSY).run(); } catch { throw clash(); }
+    let got; try { got = await env.DB.prepare(`UPDATE articles SET busy = ?, file = ?, slug = ? WHERE id = ? AND rev = ? AND busy < ?${by ? ' AND EXISTS (SELECT 1 FROM bookings WHERE article = ? AND at = ? AND rev = ? AND done = 0)' : ''}`).bind(at, pre(r.site) + file, pre(r.site) + slug, id, rev, at - BUSY, ...(by ? [id, by.at, rev] : [])).run(); } catch { throw clash(); }
     if (!got.meta.changes) throw clash();
     try {
       const who = `${KINDS[a.kind]}「${a.live?.ja.title || x.archive?.ja.title}」`;
@@ -116,6 +119,7 @@ async function step(env, u, id, { name, rev, note = '', version }) {
     save(env, a, rev, { ...more, updated: at }),
     onlyIf(env, 'INSERT INTO log (article, at, email, name, act, note) SELECT ?, ?, ?, ?, ?, ?', a, at, id, at, u.email, u.name, x.did, x.note),
     ...(x.archive ? [onlyIf(env, 'INSERT INTO versions (article, at, doc) SELECT ?, ?, ?', a, at, id, at, JSON.stringify(x.archive))] : []),
+    env.DB.prepare('DELETE FROM bookings WHERE article = ?1 AND EXISTS (SELECT 1 FROM articles WHERE id = ?1 AND rev = ?2 AND updated = ?3)').bind(id, a.rev, at), // 差し戻し、すぐの公開、予約どおりの公開のどれでも、予約は終わる
     ...(name === 'restore' ? [env.DB.prepare('DELETE FROM versions WHERE id = ?1 AND EXISTS (SELECT 1 FROM articles WHERE id = ?2 AND rev = ?3 AND updated = ?4)').bind(v.id, id, a.rev, at)] : []),
   ]);
   if (!res[0].meta.changes) throw clash();
@@ -129,7 +133,7 @@ export async function tell(env, u, a, name, note) {
   if (!text) { // 記事管理を開かなくても読めるように、記事の中身も入れる
     const by = name === 'submit' ? u.name : (await env.DB.prepare('SELECT name FROM log WHERE article = ? AND act = ? ORDER BY at DESC, id DESC LIMIT 1').bind(a.id, SUBMIT).first())?.name || (a.owner === 'checker' ? u.name : '');
     const kind = siteOf(a).cats?.[a.cat] || KINDS[a.kind], part = (l, h) => `■ ${h}\n${a[l].title}${a.kind === 'job' ? JOB.map(([k, n]) => a[l][k] && `\n${n}：${a[l][k]}`).filter(Boolean).join('') : ''}\n\n${bodyMd(a, l, () => '写真').replace(/!\[([^\]]*)\]\(写真\)/g, (_, t) => `［写真${t ? `：${t}` : ''}］`)}`;
-    text = `${name === 'submit' ? `${u.name}さんが、記事の確認をお願いしています。` : `${u.name}が、記事の承認をお願いしています。日本語と英語がそろっています。`}\n\n${link}\n\nサイト：${site}\n題名：${T}\n${by ? `書いた人：${by}\n` : ''}日付：${a.date}\n分類：${kind}\n写真：${a.photos.length}枚\n\n${part('ja', '日本語')}${name === 'ask' ? `\n\n${part('en', '英語')}` : ''}`;
+    text = `${name === 'submit' ? `${u.name}さんが、記事の確認をお願いしています。` : `${u.name}が、記事の承認をお願いしています。日本語と英語がそろっています。`}\n\n${link}\n\nサイト：${site}\n題名：${T}\n${by ? `書いた人：${by}\n` : ''}日付：${a.date}\n${a.plan ? `公開の予約：${planText(planMs(a.plan))}（承認すると、この時刻に自動で公開します）\n` : ''}分類：${kind}\n写真：${a.photos.length}枚\n\n${part('ja', '日本語')}${name === 'ask' ? `\n\n${part('en', '英語')}` : ''}`;
   }
   const to = await env.DB.prepare('SELECT email, role, sites FROM users WHERE role = ? AND active = 1 AND email <> ?').bind(turn(a), u.email).all();
   const sent = await Promise.allSettled(to.results.filter((p) => mayUse(p, siteId(a))).slice(0, 20).map((p) => send(env, p.email, `[${site}] ${S}：${T}`, `${text}\n`)));
@@ -141,7 +145,7 @@ async function pushPhoto(env, u, pid) {
   if (!p.sha) { let s; try { s = await blob(repo(env, p.site), p.data); } catch (e) { if (e instanceof Oops) throw e; console.error(e.message); throw new Oops(502, '写真をサイトへ送れませんでした。もう一度押してください'); } await env.DB.prepare('UPDATE photos SET sha = ? WHERE id = ?').bind(s, pid).run(); }
   return { ok: true };
 }
-async function look(env) { // サイトに本当に出たかを、サイト側の印で確かめる
+export async function look(env) { // サイトに本当に出たかを、サイト側の印で確かめる
   const w = (await env.DB.prepare('SELECT id, site, kind, file, want FROM articles WHERE seen = 0 LIMIT 50').all()).results; if (!w.length) return { waiting: [] };
   let unsure = false; const ok = [];
   await Promise.all([...new Set(w.map((x) => x.site))].map(async (site) => {
@@ -189,7 +193,7 @@ let grown = false;
 async function grow(env) {
   if (grown) return; const has = async (t) => (await env.DB.prepare(`SELECT name FROM pragma_table_info('${t}')`).all()).results.map((c) => c.name), a = await has('articles'), p = await has('users'); if (!a.length || !p.length) return; // まだ表がない
   const add = [...(a.includes('site') ? [] : ["ALTER TABLE articles ADD COLUMN site TEXT NOT NULL DEFAULT 'eligitel'"]), ...(p.includes('sites') ? [] : ["ALTER TABLE users ADD COLUMN sites TEXT NOT NULL DEFAULT 'eligitel'"])];
-  for (const q of add) await env.DB.prepare(q).run().catch((e) => { if (!/duplicate column/i.test(e.message)) throw e; }); // 同時に来たもう1つが先に足していた
+  add.push(BOOKINGS); for (const q of add) await env.DB.prepare(q).run().catch((e) => { if (!/duplicate column/i.test(e.message)) throw e; }); // 同時に来たもう1つが先に足していた
   grown = true;
 }
 
@@ -220,6 +224,7 @@ async function api(req, env, path) {
   if (p === 'POST /api/users') return ok(person(env, u, await body()));
   if ((m = /^(GET|PUT) \/api\/articles\/([a-z0-9]{1,40})$/.exec(p))) return ok(m[1] === 'GET' ? one(env, u, m[2]) : change(env, u, m[2], await body()));
   if ((m = /^POST \/api\/articles\/([a-z0-9]{1,40})\/step$/.exec(p))) return ok(step(env, u, m[1], await body()));
+  if ((m = /^POST \/api\/articles\/([a-z0-9]{1,40})\/(book|unbook)$/.exec(p))) return ok((m[2] === 'book' ? book : unbook)(env, u, m[1], await body()));
   if ((m = /^POST \/api\/articles\/([a-z0-9]{1,40})\/photos$/.exec(p))) return ok(upload(req, env, u, m[1]));
   if ((m = /^POST \/api\/photos\/([a-z0-9]{1,40})\/push$/.exec(p))) return ok(pushPhoto(env, u, m[1]));
   if ((m = /^GET \/api\/photos\/([a-z0-9]{1,40})$/.exec(p))) return photo(env, u, m[1]);
@@ -228,6 +233,8 @@ async function api(req, env, path) {
   throw new Oops(404, '見つかりません');
 }
 export default {
+  // 1分おきに呼ばれる（wrangler.jsonc の triggers）。時刻が来た予約だけを公開する
+  async scheduled(ev, env) { try { await grow(env); if (grown) await due(env, ev.scheduledTime); } catch (e) { console.error(e.stack || e); } },
   async fetch(req, env) {
     const { pathname, origin } = new URL(req.url);
     try {

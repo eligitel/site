@@ -35,12 +35,12 @@ const json = async (p, what) => { const r = await p; if (!r.ok) throw Object.ass
 // 写真を1枚ずつ先に送る（1回の処理に使える時間が短いので、分けて送る）。まだどのページにも出ない
 export const blob = async (env, base64) => (await json(call(env, 'POST', 'git/blobs', `{"encoding":"base64","content":"${base64}"}`), 'blob')).sha;
 
-// put: { 場所: 文章 }、pics: { 場所: 写真の番号 }、drop: [場所]、was: { 場所: 前に見たときの番号（なかったら空） }。was と違っていたら、ほかで直されているので止める
+// put: { 場所: 文章 }、pics: { 場所: 写真の番号 }、drop: [場所]、was: { 場所: 前に見たときの番号（なかったら空） }。was と違っていたら、ほかで直されているので止める（前の送りが、返事だけ届かずに入っていたときは、同じ内容なので進む）
 export async function commit(env, { put = {}, pics = {}, drop = [], was = {}, message }) {
   const branch = env.GH_BRANCH || 'main';
   for (let i = 0; i < 4; i++) {
     const at = (await json(call(env, 'GET', `git/ref/heads/${branch}`), 'ref')).object.sha, base = (await json(call(env, 'GET', `git/commits/${at}`), 'commit')).tree.sha;
-    for (const [p, sha] of Object.entries(was)) { const r = await call(env, 'GET', `contents/${encodeURI(p)}?ref=${at}`, undefined, 'application/vnd.github.object+json'); if (!r.ok && r.status !== 404) throw new Error(`github contents ${r.status}`); if ((r.ok ? (await r.json()).sha : '') !== sha) throw new Oops(409, `サイトのほうで、この記事が先に直されています。${env.OTHER || ''}の一覧の「サイトの内容を読み直す」を${env.WHO || 'そうた'}が押してから、もう一度進めてください`); }
+    for (const [p, sha] of Object.entries(was)) { const r = await call(env, 'GET', `contents/${encodeURI(p)}?ref=${at}`, undefined, 'application/vnd.github.object+json'); if (!r.ok && r.status !== 404) throw new Error(`github contents ${r.status}`); const now = r.ok ? (await r.json()).sha : ''; if (now !== sha && !(p in put && now === await gitSha(put[p]))) throw new Oops(409, `サイトのほうで、この記事が先に直されています。${env.OTHER || ''}の一覧の「サイトの内容を読み直す」を${env.WHO || 'そうた'}が押してから、もう一度進めてください`); }
     const gone = []; for (const p of drop) { const r = await call(env, 'GET', `contents/${encodeURI(p)}?ref=${at}`, undefined, 'application/vnd.github.object+json'); if (r.ok) gone.push(p); else if (r.status !== 404) throw new Error(`github contents ${r.status}`); await r.body?.cancel(); }
     const f = (path, o) => ({ path, mode: '100644', type: 'blob', ...o });
     const tree = [...Object.entries(put).map(([p, content]) => f(p, { content })), ...Object.entries(pics).map(([p, sha]) => f(p, { sha })), ...gone.map((p) => f(p, { sha: null }))];
