@@ -1,5 +1,5 @@
 // 記事管理の画面。できること・できないことの判断は shared/rules.js と同じものを使い、最後はサーバーが決める
-import { KINDS, STATES, MAX, EMPLOY, UNIT, PREF, blankJob, jobText, lacking, unsaid, today, missing, blockers, can, kindsFor, turn, edit, enOk, token, dropToken, SITES, HOME, siteId, siteOf, sitesFor, mayUse } from './shared/rules.js';
+import { KINDS, STATES, MAX, EMPLOY, UNIT, PREF, blankJob, jobText, lacking, unsaid, today, missing, blockers, planMs, planText, planBad, planLate, can, kindsFor, turn, edit, enOk, token, dropToken, SITES, HOME, siteId, siteOf, sitesFor, mayUse } from './shared/rules.js';
 import { bodyMd } from './shared/article.js';
 import { makeMd, withTables } from './shared/md.js';
 import { linksScreen } from './links.js';
@@ -55,7 +55,9 @@ function page(v, l) { // サイトと同じ決まりで本文を組む
   const x = { ...v[l], ...(v.kind === 'job' ? jobText(v, l) : {}) }, en = l === 'en', md = (siteId(cur?.article) === HOME ? (f) => f : withTables)(makeMd({ image: (id, alt) => { const p = v.photos.find((q) => q.id === id); return p ? `<figure><img src="${esc(src(p))}" alt="${esc(alt)}">${alt ? `<figcaption>${esc(alt)}</figcaption>` : ''}</figure>` : ''; } }));
   return `<article class="view" lang="${l}" data-site="${siteId(cur?.article)}"><header><h2>${esc(x.title) || (en ? '（英語の題名はまだありません）' : NONE)}</h2>${x.sub ? `<p>${esc(x.sub)}</p>` : ''}<p>${v.kind === 'job' ? [x.place, x.type, x.pay].filter(Boolean).map(esc).join('　') : day(v.date, en)}</p></header><div class="prose">${md(bodyMd(v, l, (p) => p.id), { breaks: true }) || `<p>（${en ? '英語' : '本文'}はまだありません）</p>`}</div></article>`;
 }
-const flow = (a) => { const n = { draft: 0, check: 1, approve: 2, live: 4, off: -1 }[a.state]; return `<ol class="flow" aria-label="いまの段階">${['下書き', '確認と英訳', '承認', '公開'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; };
+// 予約ずみ（うまくいかなかったものは除く）。だれの番でもない
+const booked = (a) => a.state === 'approve' && a.book && !a.book.error, whose = (a) => (booked(a) ? null : turn(a));
+const flow = (a) => { const n = booked(a) ? 3 : { draft: 0, check: 1, approve: 2, live: 4, off: -1 }[a.state]; return `<ol class="flow" aria-label="いまの段階">${['下書き', '確認と英訳', '承認', booked(a) ? '公開の予約' : '公開'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}"${i === n ? ' aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; };
 const tabs = () => `<div class="tabs" role="group" aria-label="言葉">${[['ja', '日本語'], ['en', '英語']].map(([k, t]) => `<button type="button" data-lang="${k}" aria-pressed="${lang === k}">${t}</button>`).join('')}</div>`;
 const late = (a) => Date.now() - a.want_at > 15 * 60e3;
 // サイトを確かめた結果。1分より古い結果では「まだ」と言わない
@@ -65,7 +67,7 @@ const say = (a) => {
   if (a.back && (a.state === 'draft' || a.state === 'check')) return `<em>${esc(a.back.by)}から戻りました：${esc(a.back.note)}</em>`;
   if (a.state === 'draft') return a.is_live ? '公開中の記事を直しています' : '書きかけ'; if (a.state === 'check') return a.has_en ? '英語もあります' : '英語がまだありません';
   if (a.until && a.until < today()) return '<em>応募の締切が過ぎています。募集を止めるか、締切を直してください</em>';
-  if (a.state === 'approve') return '日本語と英語がそろっています'; const r = reflect(a); return r ? (/知らせて/.test(r) ? `<em>${r}</em>` : r) : a.state === 'live' ? (a.closed ? '公開中（募集は終了）' : '公開中') : '取り下げました';
+  if (a.state === 'approve') return a.book?.error ? `<em>予約した公開ができていません：${esc(a.book.error)}</em>` : a.book ? `${planText(a.book.at)}に公開します` : planMs(a.plan) ? `日本語と英語がそろっています。公開の希望は${planText(planMs(a.plan))}` : '日本語と英語がそろっています'; const r = reflect(a); return r ? (/知らせて/.test(r) ? `<em>${r}</em>` : r) : a.state === 'live' ? (a.closed ? '公開中（募集は終了）' : '公開中') : '取り下げました';
 };
 const row = (a, _, all) => `<li><button type="button" class="row" data-open="${esc(a.id)}"><span><small>${all.many ? `<i class="site" data-site="${siteId(a)}">${siteOf(a).name}</i>` : ''}${esc(kindName(a))}・${day(a.date)}</small><b>${esc(a.title.trim() || NONE)}</b><small>${say(a)}</small></span>${a.state === 'off' ? '<small>公開していません</small>' : flow(a)}</button></li>`;
 
@@ -73,9 +75,9 @@ const row = (a, _, all) => `<li><button type="button" class="row" data-open="${e
 let shown = 30, tab = 'all'; // tab: 選んでいる種類。記事を開いて戻っても、そのまま
 function home() {
   const S = sitesFor(me); if (!S.includes(here)) here = S[0] || HOME; const st = SITES[here], own = items.filter((a) => siteId(a) === here), cats = st.cats, T = { ...(cats || KINDS) }, type = (a) => (cats ? a.cat : a.kind); if (tab !== 'all' && !T[tab]) tab = 'all';
-  const mine = items.filter((a) => turn(a) === me.role), pool = own.filter((a) => turn(a) !== me.role && (filter === 'all' || a.state === filter)), make = kindsFor(me, here); mine.many = S.length > 1;
+  const mine = items.filter((a) => whose(a) === me.role), pool = own.filter((a) => whose(a) !== me.role && (filter === 'all' || a.state === filter)), make = kindsFor(me, here); mine.many = S.length > 1;
   const nz = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ''), rest = pool.filter((a) => (tab === 'all' || type(a) === tab) && nz(a.title).includes(nz(word)));
-  const names = S.length > 1 ? `<div class="sites" role="group" aria-label="サイト">${S.map((s) => { const n = items.filter((a) => siteId(a) === s && turn(a) === me.role).length; return `<button type="button" data-site="${s}" aria-pressed="${here === s}">${SITES[s].name}${n ? `<em aria-label="あなたの番${n}件">${n}</em>` : ''}</button>`; }).join('')}</div>` : '', pull = here !== HOME && me.role !== 'writer';
+  const names = S.length > 1 ? `<div class="sites" role="group" aria-label="サイト">${S.map((s) => { const n = items.filter((a) => siteId(a) === s && whose(a) === me.role).length; return `<button type="button" data-site="${s}" aria-pressed="${here === s}">${SITES[s].name}${n ? `<em aria-label="あなたの番${n}件">${n}</em>` : ''}</button>`; }).join('')}</div>` : '', pull = here !== HOME && me.role !== 'writer';
   const lead = { writer: `書いた記事は、${call('checker')}が確認して英語にし、${call('approver')}が承認すると公開されます。`, checker: `日本語を確認し、英語を書いて、${call('approver')}へ渡します。`, approver: `承認すると公開されます。自分で書いた記事も、${call('checker')}が確認して英語にしてから、承認に戻ってきます。` }[me.role];
   main.innerHTML = `${info ? `<div class="news"><span>${esc(info)}</span></div>` : ''}${unlinked ? '<div class="news"><span>承認した記事をサイトへ送る準備が、まだ終わっていません。</span><a class="btn main" href="/setup/github">GitHubとつなぐ</a></div>' : ''}
 <div class="head"><h1>${mine.length ? `あなたの番の記事：${mine.length}件` : 'あなたの番の記事はありません'}</h1>${make.length && !names ? '<button type="button" class="btn main" id="new">新しい記事を書く</button>' : ''}<p>${esc(lead)}</p></div>
@@ -108,7 +110,7 @@ function editor() {
   const a = cur.article, en = me.role === 'checker', job = a.kind === 'job';
   const col = (l) => `<div class="col"><h2>${en ? (l === 'ja' ? '日本語' : '英語') : siteId(a) === HOME ? KINDS[a.kind] : `${siteOf(a).name}のお知らせ`}</h2>
 ${l === 'ja' && siteOf(a).cats ? pick('cat', '分類', a.cat, Object.entries(siteOf(a).cats)) : ''}${field(`${l}-title`, job ? '職種' : '題名', a[l].title, MAX.title, { lang: l })}${a.kind === 'news' && siteId(a) === HOME ? field(`${l}-sub`, '副題（なくてもよい）', a[l].sub, MAX.sub, { lang: l }) : ''}
-${l === 'ja' ? field('date', '日付', a.date, 10, { type: 'date', help: 'サイトに出る日付です。先の日付にしても、自動では公開されません。' }) : ''}
+${l === 'ja' ? field('date', '日付', a.date, 10, { type: 'date', help: 'サイトに出る日付です。先の日付にしても、自動では公開されません。' }) + field('plan', '公開の予約（なくてもよい）', a.plan || '', 16, { type: 'datetime-local', help: `日本時間で入れます。${call('approver')}がこの日時で承認すると、その時刻に自動で公開されます。空のままなら、承認したときに公開されます。` }) : ''}
 ${job && l === 'ja' ? terms(a) : ''}${job && l === 'en' ? `${field('en-place', '勤務地（英語、市区町村まで）', a.en.place, MAX.place, { lang: 'en', help: '例：Iwaki, Fukushima' })}<p class="auto" id="auto">${esc(auto(a))}</p>` : ''}
 ${field(`${l}-body`, '本文', a[l].body, MAX.body, { area: 1, lang: l, help: l === 'ja' ? `1行あけると、段落が分かれます。${a.kind === 'post' ? '写真だけの記事なら、空のままでかまいません。' : ''}` : '' })}
 ${l === 'ja' && job ? `<label class="check"><input type="checkbox" id="open"${a.open ? ' checked' : ''}><span>募集中<small>チェックを外して公開すると、求人の一覧と、Googleに渡すデータから同時に外れ、ページには「募集は終了しました」と出ます。</small></span></label>` : ''}
@@ -128,7 +130,7 @@ const keep = (f) => { const y = scrollY; f(); scrollTo(0, y); };
 main.addEventListener('input', (e) => {
   const id = e.target.id; if (id === 'word' && view === 'home') { if (e.isComposing) return; word = e.target.value; shown = 30; const n = e.target.selectionStart; keep(home); const t = $('#word'); t.focus({ preventScroll: true }); t.setSelectionRange(n, n); return; } if (view !== 'edit' || !cur || id === 'file') return; const a = cur.article;
   try {
-    if (id === 'date') change({ date: e.target.value }); else if (id === 'cat') change({ cat: e.target.value }); else if (id === 'open') change({ open: e.target.checked }); else if (id === 'en-ok') change({ enOk: e.target.checked }); else if (id.startsWith('job-')) change({ job: { [id.slice(4)]: e.target.value } });
+    if (id === 'date') change({ date: e.target.value }); else if (id === 'plan') change({ plan: e.target.value.slice(0, 16) }); else if (id === 'cat') change({ cat: e.target.value }); else if (id === 'open') change({ open: e.target.checked }); else if (id === 'en-ok') change({ enOk: e.target.checked }); else if (id.startsWith('job-')) change({ job: { [id.slice(4)]: e.target.value } });
     else { const m = /^(ja|en)-(photo-)?(.+)$/.exec(id); if (!m) return; change(m[2] ? { photos: a.photos.map((p) => ({ id: p.id, ja: p.ja, en: p.en, ...(p.id === m[3] ? { [m[1]]: e.target.value } : {}) })) } : { [m[1]]: { [m[3]]: e.target.value } }); }
   } catch (x) { return toast(x.message); }
   if ($('#gj')) { $('#gj').textContent = ready(cur.article); $('#un').textContent = differ(cur.article); } if ($('#auto')) $('#auto').textContent = auto(cur.article);
@@ -184,18 +186,18 @@ function diff(a) {
   return `<h2>公開中の内容から変わったところ</h2><ul class="diff">${out.join('') || '<li>文章の変わりはありません。</li>'}</ul>`;
 }
 function reader() {
-  const a = cur.article, go = can(me, a, 'publish'), t = turn(a), v = a.state === 'live' && a.live ? a.live : a, r = reflect({ ...a, seen: cur.seen, want_at: cur.want_at });
-  main.innerHTML = `<button type="button" class="link back" data-home>一覧へ戻る</button><h1>${go ? 'この内容で公開してよいですか？' : esc(a.ja.title.trim() || NONE)}</h1><div class="big">${a.state === 'off' ? '取り下げた記事です。' : flow(a)}</div>
-${r ? `<p class="news">${r}。</p>` : ''}${t && t !== me.role ? `<p class="news">いまは${esc(call(t))}の番です。${STATES[a.state]}の段階です。</p>` : ''}${diff(a)}${tabs()}${a.live && cur.seen && a.meta.slug ? `<p class="out"><a class="link" href="${esc(`${siteOf(a).url}/${lang === 'en' ? 'en/' : ''}${siteOf(a).page(a.kind, a.meta.slug)}`)}" target="_blank" rel="noopener">サイトで見る</a></p>` : ''}${page(v, lang)}
+  const a = { ...cur.article, book: cur.book }, go = can(me, a, 'publish'), on = booked(a), plan = go && !on && !planBad(a.plan) ? a.plan : '', t = whose(a), v = a.state === 'live' && a.live ? a.live : a, r = reflect({ ...a, seen: cur.seen, want_at: cur.want_at });
+  main.innerHTML = `<button type="button" class="link back" data-home>一覧へ戻る</button><h1>${go && !on ? 'この内容で公開してよいですか？' : esc(a.ja.title.trim() || NONE)}</h1><div class="big">${a.state === 'off' ? '取り下げた記事です。' : flow(a)}</div>
+${r ? `<p class="news">${r}。</p>` : ''}${on ? `<p class="news">承認ずみです。${planText(a.book.at)}に、自動で公開します。サイトに出るまで、そこから数分かかります。</p>` : a.state === 'approve' && a.book ? `<div class="alert"><b>${planText(a.book.at)}に予約した公開ができていません。</b><p>${esc(a.book.error)}。サイトには出ていません。</p></div>` : plan ? `<p class="news">公開の希望：${planText(planMs(plan))}</p>` : ''}${t && t !== me.role ? `<p class="news">いまは${esc(call(t))}の番です。${STATES[a.state]}の段階です。</p>` : ''}${diff(a)}${tabs()}${a.live && cur.seen && a.meta.slug ? `<p class="out"><a class="link" href="${esc(`${siteOf(a).url}/${lang === 'en' ? 'en/' : ''}${siteOf(a).page(a.kind, a.meta.slug)}`)}" target="_blank" rel="noopener">サイトで見る</a></p>` : ''}${page(v, lang)}
 <h2>これまでの動き</h2><ul class="log">${cur.log.map((l) => `<li><time>${when(l.at)}</time><span>${esc(l.name)}が${esc(l.act)}</span>${l.note ? `<p>${esc(l.note)}</p>` : ''}</li>`).join('') || '<li><span>前のサイトから移した記事です。</span></li>'}</ul>
 ${can(me, a, 'restore') && cur.versions.length ? `<h2>前の内容</h2><ul class="log">${cur.versions.map((p) => `<li><time>${when(p.at)}まで</time><span>${esc(p.title)}</span><button type="button" class="link" data-do="restore" data-v="${p.id}" data-t="${esc(p.title)}">この内容に戻す</button></li>`).join('')}</ul>` : ''}
-${['back', 'publish', 'revise', 'remove', 'recall', 'erase'].some((k) => can(me, a, k)) ? `<div class="foot"><span class="state"></span>${can(me, a, 'recall') ? '<button type="button" class="btn" data-do="recall">下書きに戻して直す</button>' : ''}${can(me, a, 'back') ? '<button type="button" class="btn bad" data-do="back">理由を書いて差し戻す</button>' : ''}${can(me, a, 'remove') ? `<button type="button" class="${a.state === 'live' ? 'btn bad' : 'link'}" data-do="remove">いまの公開をやめる</button>` : ''}${can(me, a, 'erase') ? '<button type="button" class="btn bad" data-do="erase">この記事を消す</button>' : ''}${can(me, a, 'revise') ? '<button type="button" class="btn" data-do="revise">内容を直す</button>' : ''}${go ? '<button type="button" class="btn main" data-do="publish">承認して公開する</button>' : ''}</div>` : ''}`;
+${['back', 'publish', 'revise', 'remove', 'recall', 'erase'].some((k) => can(me, a, k)) || (a.book && can(me, a, 'unbook')) ? `<div class="foot"><span class="state"></span>${can(me, a, 'recall') ? '<button type="button" class="btn" data-do="recall">下書きに戻して直す</button>' : ''}${can(me, a, 'back') ? '<button type="button" class="btn bad" data-do="back">理由を書いて差し戻す</button>' : ''}${can(me, a, 'remove') ? `<button type="button" class="${a.state === 'live' ? 'btn bad' : 'link'}" data-do="remove">いまの公開をやめる</button>` : ''}${can(me, a, 'erase') ? '<button type="button" class="btn bad" data-do="erase">この記事を消す</button>' : ''}${can(me, a, 'revise') ? '<button type="button" class="btn" data-do="revise">内容を直す</button>' : ''}${a.book && can(me, a, 'unbook') ? '<button type="button" class="btn bad" data-do="unbook">予約を取り消す</button>' : ''}${go ? `<button type="button" class="btn" data-do="book">${on ? '予約の日時を変える' : plan ? '別の日時にする' : '日時を決めて公開する'}</button><button type="button" class="btn${on || plan ? '' : ' main'}" data-do="publish">${on || plan ? 'すぐに公開する' : '承認して公開する'}</button>${plan ? `<button type="button" class="btn main" data-do="book" data-at="${plan}">承認して、${planText(planMs(plan)).replace(/^\d+年/, '')}に公開する</button>` : ''}` : ''}</div>` : ''}`;
 }
 
 /* ---------- 段階を進める ---------- */
 const ask = (h, body, ok, bad) => new Promise((res) => {
   dlg.className = ''; dlg.innerHTML = `<form method="dialog"><h2 id="dlg-t">${h}</h2>${body}<p class="err" id="dlg-e" role="alert"></p><div class="acts"><button type="submit" class="btn ${bad ? 'bad' : 'main'}" value="ok">${ok}</button><button type="button" class="btn" id="dlg-no">やめる</button></div></form>`;
-  let r = null; $('form', dlg).onsubmit = (e) => { const n = $('textarea', dlg); if (n && !n.value.trim()) { e.preventDefault(); $('#dlg-e').textContent = '理由を書いてください'; n.focus(); return; } r = { note: n?.value || '', kind: $('[name=k]:checked', dlg)?.value, sites: ticked(dlg) }; };
+  let r = null; $('form', dlg).onsubmit = (e) => { const n = $('textarea', dlg); if (n && !n.value.trim()) { e.preventDefault(); $('#dlg-e').textContent = '理由を書いてください'; n.focus(); return; } const t = $('#when', dlg), no = t && planBad(t.value.slice(0, 16)); if (no) { e.preventDefault(); $('#dlg-e').textContent = no; t.focus(); return; } r = { at: t?.value.slice(0, 16), note: n?.value || '', kind: $('[name=k]:checked', dlg)?.value, sites: ticked(dlg) }; };
   $('#dlg-no').onclick = () => dlg.close(); dlg.onclose = () => res(r); dlg.showModal();
 });
 function need(list, name) {
@@ -203,19 +205,20 @@ function need(list, name) {
   n.innerHTML = `<div class="need"><b>${name === 'ask' ? '日本語と英語がそろうと、承認に進めます。' : '確認をお願いする前に、'}あと${list.length}つです。</b><ul>${list.map(([id, t]) => `<li><button type="button" class="link" data-jump="${esc(id)}">${esc(t)}</button></li>`).join('')}</ul></div>`; n.scrollIntoView({ block: 'center' }); $('button', n).focus({ preventScroll: true });
 }
 let busy = false;
+const slot = (t) => new Date(t + 9 * 36e5).toISOString().slice(0, 16); // 日本時間の「2027-01-04T10:00」
 async function step(name, d) {
-  if (busy) return; const x = cur, a = x.article, to = { submit: 'checker', ask: 'approver' }[name]; let note = '';
-  const lack = name === 'submit' ? missing(a, 'ja') : name === 'ask' ? blockers(a) : []; if (lack.length) return need(lack, name);
-  const Q = { publish: ['公開しますか？', '<p>日本語と英語の両方が、サイトに出ます。あとから直すことも、公開をやめることもできます。</p>', '公開する'], remove: ['公開をやめますか？', '<p>日本語と英語の両方が、サイトから消えます。内容はここに残り、もう一度公開できます。</p>', '公開をやめる', 1], discard: a.meta.file ? ['直すのをやめますか？', '<p>直した内容は消え、直す前の内容に戻ります。</p>', '直すのをやめる', 1] : ['この下書きを消しますか？', '<p>消すと、元に戻せません。</p>', '下書きを消す', 1], erase: ['この記事を消しますか？', `<p>「${esc(a.ja.title.trim() || NONE)}」の日本語、英語、写真を、記事管理から消します。消すと、元に戻せません。</p>`, '記事を消す', 1], restore: ['この内容に戻しますか？', `<p>「${esc(d.t)}」が、すぐにサイトに出ます。いまの内容も残ります。</p>`, 'この内容に戻す'], back: [me.role === 'approver' ? '差し戻す理由' : `${esc(call(a.owner))}へ戻す理由`, `<label for="why">どこを直してほしいかを書いてください。</label><textarea id="why" class="s" maxlength="${MAX.note}"></textarea>`, '戻す', 1] }[name];
-  if (Q) { const r = await ask(...Q); if (!r) return; note = r.note; }
+  if (busy) return; const x = cur, a = x.article, to = { submit: 'checker', ask: 'approver' }[name]; let note = '', at = d.at || '';
+  const lack = name === 'submit' ? [...missing(a, 'ja'), ...planLate(a)] : name === 'ask' ? [...blockers(a), ...planLate(a)] : []; if (lack.length) return need(lack, name);
+  const Q = { book: at ? ['この日時で公開しますか？', `<p>${planText(planMs(at))}に、日本語と英語の両方が、自動でサイトに出ます。それまでは、予約を取り消すことも、日時を変えることもできます。</p>`, '承認して予約する'] : ['いつ公開しますか？', `<p>決めた時刻に、日本語と英語の両方が、自動でサイトに出ます。それまでは、予約を取り消すことも、日時を変えることもできます。</p><div class="f"><label for="when">公開する日時（日本時間）</label><input id="when" type="datetime-local" value="${x.book?.at ? slot(x.book.at) : planBad(a.plan) ? '' : a.plan}"></div>`, x.book && !x.book.error ? 'この日時に変える' : '承認して予約する'], unbook: ['予約を取り消しますか？', '<p>自動では公開されなくなり、記事は承認待ちに戻ります。</p>', '予約を取り消す', 1], publish: ['公開しますか？', '<p>日本語と英語の両方が、サイトに出ます。あとから直すことも、公開をやめることもできます。</p>', '公開する'], remove: ['公開をやめますか？', '<p>日本語と英語の両方が、サイトから消えます。内容はここに残り、もう一度公開できます。</p>', '公開をやめる', 1], discard: a.meta.file ? ['直すのをやめますか？', '<p>直した内容は消え、直す前の内容に戻ります。</p>', '直すのをやめる', 1] : ['この下書きを消しますか？', '<p>消すと、元に戻せません。</p>', '下書きを消す', 1], erase: ['この記事を消しますか？', `<p>「${esc(a.ja.title.trim() || NONE)}」の日本語、英語、写真を、記事管理から消します。消すと、元に戻せません。</p>`, '記事を消す', 1], restore: ['この内容に戻しますか？', `<p>「${esc(d.t)}」が、すぐにサイトに出ます。いまの内容も残ります。</p>`, 'この内容に戻す'], back: [me.role === 'approver' ? '差し戻す理由' : `${esc(call(a.owner))}へ戻す理由`, `<label for="why">どこを直してほしいかを書いてください。</label><textarea id="why" class="s" maxlength="${MAX.note}"></textarea>`, '戻す', 1] }[name];
+  if (Q) { const r = await ask(...Q); if (!r) return; note = r.note; at = at || r.at; }
   busy = true; document.querySelectorAll('.foot button').forEach((b) => { b.disabled = true; }); const T = a.ja.title.trim() || '下書き';
   try {
     if (name === 'discard' && !stuck) { clearTimeout(timer); if (sending) await sending.catch(() => {}); wait = null; } else await flush();
-    if (name === 'publish' || name === 'restore') { const p = a.photos.filter((q) => !q.path); for (const [i, q] of p.entries()) { toast(`写真を送っています（${i + 1}/${p.length}）`); await api('POST', `photos/${q.id}/push`); } toast('サイトへ送っています'); }
-    const r = await api('POST', `articles/${a.id}/step`, { name, rev: x.article.rev, note, version: d.v ? +d.v : undefined }); $('#toast').textContent = '';
+    if (name === 'publish' || name === 'restore' || name === 'book') { const p = a.photos.filter((q) => !q.path); for (const [i, q] of p.entries()) { toast(`写真を送っています（${i + 1}/${p.length}）`); await api('POST', `photos/${q.id}/push`); } toast(name === 'book' ? '予約しています' : 'サイトへ送っています'); }
+    const own = name === 'book' || name === 'unbook', r = own ? await api('POST', `articles/${a.id}/${name}`, { rev: x.article.rev, at }) : await api('POST', `articles/${a.id}/step`, { name, rev: x.article.rev, note, version: d.v ? +d.v : undefined }); $('#toast').textContent = '';
     if (name === 'revise' || name === 'recall') return await go(a.id);
     const next = to || (name === 'back' ? turn({ ...a, state: r.state }) : null), told = next ? (r.mail ? 'メールで知らせました。' : 'メールで知らせられませんでした。直接伝えてください。') : '';
-    info = { submit: `「${T}」の確認を${call('checker')}にお願いしました。${told}`, ask: `「${T}」の承認を${call('approver')}にお願いしました。${told}`, back: `「${T}」を${call(next)}へ戻しました。${told}`, publish: `「${T}」を承認しました。数分でサイトに出ます。`, remove: `「${T}」の公開をやめました。数分でサイトから消えます。`, restore: `「${T}」を前の内容に戻しました。数分でサイトに出ます。`, erase: `「${T}」を消しました。`, discard: r.gone ? '下書きを消しました。' : '直す前の内容に戻しました。' }[name];
+    info = { submit: `「${T}」の確認を${call('checker')}にお願いしました。${told}`, ask: `「${T}」の承認を${call('approver')}にお願いしました。${told}`, back: `「${T}」を${call(next)}へ戻しました。${told}`, publish: `「${T}」を承認しました。数分でサイトに出ます。`, book: `「${T}」を承認しました。${r.at ? planText(r.at) : ''}に、自動で公開します。`, unbook: `「${T}」の公開の予約を取り消しました。記事は承認待ちです。`, remove: `「${T}」の公開をやめました。数分でサイトから消えます。`, restore: `「${T}」を前の内容に戻しました。数分でサイトに出ます。`, erase: `「${T}」を消しました。`, discard: r.gone ? '下書きを消しました。' : '直す前の内容に戻しました。' }[name];
     await list(true);
   } catch (e) { if (e.login) return login(); if (e.list?.length) need(e.list, name); toast(e.message); if (e.status === 409 && view === 'read') await go(a.id, true); } finally { busy = false; document.querySelectorAll('.foot button').forEach((b) => { b.disabled = false; }); }
 }
