@@ -95,9 +95,9 @@ const tone = (k) => { const i = PAD.indexOf(k); return [LOW[Math.floor(i / 3)], 
 // 白い線が f(t) = Σ e^(-at) sin ωt、青の線がその |F(s)|（横軸 0〜1700 Hz）。極（s = -a ± jω）を通る断面 s = -a + jω を、周波数ごとの大きさを足して描く（谷で線が折れないように）。
 // 高さもトップの図（site.js の high）と同じ目盛：低い所は |F| に比例し、極では無限に高くなるのを1に収める。裾が平らで、極だけが針のように立つ（2027-01-01に対数から変更）
 const PEAK = [0, 0.3, 0.7, 1.2, 1.9, 2.8, 3.9, 5.2, 6.8, 8.7, 11, 14, 17.5, 22, 27, 33, 40, 48, 57, 67, 78]; // 極からの距離（Hz）。先ほど細かく
-function poles(F, W, base, tip) { // 青い線。base は |F| = 0 の高さ、tip は極の先の高さ
+function poles(F, W, base, tip, mag = (g, f) => g / (g * g - f * f)) { // 青い線。base は |F| = 0 の高さ、tip は極の先の高さ
   const xs = new Set([1700]); for (let f = 0; f < 1700; f += 20) xs.add(f); for (const g of F) for (const o of PEAK) { xs.add(g - o); xs.add(g + o); }
-  const high = (f) => { const m = F.reduce((n, g) => n + Math.abs(g / (g * g - f * f)), 0); return m === Infinity ? 1 : m / (m + 0.045); };
+  const high = (f) => { const m = F.reduce((n, g) => n + Math.abs(mag(g, f)), 0); return m === Infinity ? 1 : m / (m + 0.045); };
   return [...xs].filter((f) => f >= 0 && f <= 1700).sort((a, b) => a - b).map((f, i) => (i ? 'L' : 'M') + ((f / 1700) * W).toFixed(1) + ' ' + (base - high(f) * (base - tip)).toFixed(1)).join('');
 }
 function wave(key) {
@@ -106,14 +106,11 @@ function wave(key) {
   return `<div class="scope" aria-hidden="true"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path fill="#0b1a2d" d="${q}V${H}H0Z"/><path class="ft" fill="none" stroke="#fff" stroke-width="2" d="${w}"/><path fill="none" stroke="#5799d5" stroke-width="3" stroke-linejoin="round" d="${q}"/></svg>${F.map((f) => `<i class="hz" style="left:${((f / 1700) * 100).toFixed(1)}%">${f} Hz</i>`).join('')}</div>`;
 }
 
-// 404 の図。4・0・4 と押した音を左から順に流し、切れたあとはまっすぐな線になる。下の山は、鳴った4つの周波数のスペクトル
+// 404 の図。4・0・4 と押した音を左から順に流し、切れたあとはまっすぐな線になる。下の極は、4・0・4 のそれぞれの真下に、その番号の2つの周波数を組で立てる。組の間隔は2つの周波数の差に比例、立ち方は 1/(2|f - f0|)（極のそばの |F|）
 function lost() {
-  const W = 1600, H = 540, M = 236, A = 14, r = 2 * Math.PI, keys = ['4', '0', '4'], T = 0.013, L = 400; let w = `M0 ${M}`, q = '';
+  const W = 1600, H = 540, M = 236, r = 2 * Math.PI, keys = ['4', '0', '4'], T = 0.013, L = 400, q = poles(keys.flatMap((k, n) => { const [a, b] = tone(k), d = (b - a) * 0.2; return [-d, d].map((v) => 1700 * (2 * n + 1) / 6 + v); }), W, 518, 402, (g, f) => 1 / (2 * (g - f))); let w = `M0 ${M}`;
   keys.forEach((k, n) => { const x0 = W * (2 * n + 1) / 6 - L / 2; for (let i = 0; i <= L; i += 2) { const u = i / L, t = u * T, env = Math.min(1, u / 0.06) * Math.min(1, (1 - u) / 0.3) ** 1.5; w += `L${(x0 + i).toFixed(0)} ${(M - 118 * env * tone(k).reduce((s, f) => s + Math.sin(r * f * t), 0) / 2).toFixed(1)}`; } });
   w += `H${W}`;
-  const F = [770, 941, 1209, 1336], xs = []; for (let f = 0; f <= 1700; f += 10) xs.push(f); for (const f of F) for (const o of [-14, -7, -3, 0, 3, 7, 14]) xs.push(f + o);
-  const y = (f) => { let m = 0; for (const g of F) m += g / Math.hypot(A * A - f * f + g * g, 2 * A * f); return H - 8 - Math.max(0, Math.min(1, (20 * Math.log10(m) + 66) / 38)) * 128; };
-  xs.sort((a, b) => a - b).forEach((f, i) => { q += (i ? 'L' : 'M') + ((f / 1700) * W).toFixed(1) + ' ' + y(f).toFixed(1); });
   return `<div class="scope"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path fill="#0b1a2d" d="${q}V${H}H0Z"/><path fill="none" stroke="#5799d5" stroke-width="3" stroke-linejoin="round" d="${q}"/><path class="ft" fill="none" stroke="#5799d5" stroke-width="1.5" d="${w}"/></svg><div class="num">${keys.map((k) => `<button type="button" data-tone="${k}" aria-label="${UI[lang].tone(k)}"><b aria-hidden="true">${k}</b><span aria-hidden="true">${tone(k).join(' + ')} Hz</span></button>`).join('')}</div></div>`;
 }
 
