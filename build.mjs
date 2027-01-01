@@ -92,13 +92,17 @@ const md = (src, title = '', a = {}) => md0(src, { title, breaks: a.breaks === '
 const LOW = [697, 770, 852, 941], HIGH = [1209, 1336, 1477];
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 const tone = (k) => { const i = PAD.indexOf(k); return [LOW[Math.floor(i / 3)], HIGH[i % 3]]; };
-// 白い線が f(t) = Σ e^(-at) sin ωt、青の線がその |F(jω)|（横軸 0〜1700 Hz、高さは対数目盛）。トップの図と同じ式
+// 白い線が f(t) = Σ e^(-at) sin ωt、青の線がその |F(s)|（横軸 0〜1700 Hz）。極（s = -a ± jω）を通る断面 s = -a + jω を、周波数ごとの大きさを足して描く（谷で線が折れないように）。
+// 高さもトップの図（site.js の high）と同じ目盛：低い所は |F| に比例し、極では無限に高くなるのを1に収める。裾が平らで、極だけが針のように立つ（2027-01-01に対数から変更）
+const PEAK = [0, 0.3, 0.7, 1.2, 1.9, 2.8, 3.9, 5.2, 6.8, 8.7, 11, 14, 17.5, 22, 27, 33, 40, 48, 57, 67, 78]; // 極からの距離（Hz）。先ほど細かく
+function poles(F, W, base, tip) { // 青い線。base は |F| = 0 の高さ、tip は極の先の高さ
+  const xs = new Set([1700]); for (let f = 0; f < 1700; f += 20) xs.add(f); for (const g of F) for (const o of PEAK) { xs.add(g - o); xs.add(g + o); }
+  const high = (f) => { const m = F.reduce((n, g) => n + Math.abs(g / (g * g - f * f)), 0); return m === Infinity ? 1 : m / (m + 0.045); };
+  return [...xs].filter((f) => f >= 0 && f <= 1700).sort((a, b) => a - b).map((f, i) => (i ? 'L' : 'M') + ((f / 1700) * W).toFixed(1) + ' ' + (base - high(f) * (base - tip)).toFixed(1)).join('');
+}
 function wave(key) {
-  const F = tone(key), A = 14, W = 1600, H = 300, T = 0.02, r = 2 * Math.PI; let w = '', q = '';
+  const F = tone(key), A = 14, W = 1600, H = 300, T = 0.02, r = 2 * Math.PI, q = poles(F, W, 200, 9); let w = '';
   for (let x = 0; x <= W; x += 3) { const t = (x / W) * T; w += (x ? 'L' : 'M') + x + ' ' + (118 - 100 * Math.exp(-r * A * t) * F.reduce((n, f) => n + Math.sin(r * f * t), 0) / 2).toFixed(1); }
-  const xs = []; for (let f = 0; f < 1700; f += 14) xs.push(f); xs.push(1700, Math.sqrt(F[0] * F[1])); for (const f of F) for (const o of [-20, -12, -7, -3, 0, 3, 7, 12, 20]) xs.push(f + o);
-  const y = (f) => { let re = 0, im = 0; for (const g of F) { const dr = A * A - f * f + g * g, di = 2 * A * f, m = g / (dr * dr + di * di); re += dr * m; im -= di * m; } return 292 - Math.max(0, Math.min(1, (20 * Math.log10(Math.hypot(re, im)) + 82) / 54)) * 262; };
-  xs.sort((a, b) => a - b).forEach((f, i) => { q += (i ? 'L' : 'M') + ((f / 1700) * W).toFixed(1) + ' ' + y(f).toFixed(1); });
   return `<div class="scope" aria-hidden="true"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path fill="#0b1a2d" d="${q}V${H}H0Z"/><path class="ft" fill="none" stroke="#fff" stroke-width="2" d="${w}"/><path fill="none" stroke="#5799d5" stroke-width="3" stroke-linejoin="round" d="${q}"/></svg>${F.map((f) => `<i class="hz" style="left:${((f / 1700) * 100).toFixed(1)}%">${f} Hz</i>`).join('')}</div>`;
 }
 
